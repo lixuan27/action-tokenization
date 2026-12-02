@@ -107,3 +107,64 @@ fig('fig-push', (root, stage) => {
   stage.addEventListener('mouseleave', () => { hx = null; tip.hide(); draw(); });
   S.onResize = draw; draw(); onView(stage, () => tween(2600, t => { T = t; draw(); }));
 });
+
+// ---------- D1: where the policy is unsure (per-token entropy along live rollouts) ----------
+fig('fig-entropy', (root, stage) => {
+  const X = D.d1; if (!X) return;
+  const ctl = root.querySelector('.ctrl');
+  const S = canvasIn(stage, 1.55, 470), ctx = S.ctx, tip = tipFor(stage);
+  const labs = {success: 'Success', contact_failure: 'Failure at contact', other: 'Failure (pick and place)'};
+  let ei = 0, hx = null, T = 0, rows = [];
+  seg(ctl, X.episodes.map((e, i) => [i, labs[e.label] || e.label]), 0, k => { ei = +k; hx = null; draw(); });
+  const imgs = X.episodes.map(e => { const im = new Image(); im.onload = () => draw(); im.src = e.sprite.src; return im; });
+  function draw(){
+    const W = S.w, H = S.h; ctx.clearRect(0, 0, W, H); const e = ease(T);
+    const topH = Math.round(H * 0.46), split = Math.round(W * 0.58);
+    // ---- forest: contact minus no-contact, bits per frame (phase-adjusted)
+    const f = {l: 200, r: split - 20, t: 30, b: topH - 50}, sx = lin(-1.2, 1.2, f.l, f.r);
+    txt(ctx, 'Entropy while the gripper touches something, minus elsewhere (bits per frame)', 0, 14, {size: 11.5, color: C.ink2, w: 600});
+    ctx.strokeStyle = C.line; [-1, -0.5, 0, 0.5, 1].forEach(v => { ctx.beginPath(); ctx.moveTo(sx(v), f.t - 4); ctx.lineTo(sx(v), f.b + 4); ctx.stroke(); txt(ctx, (v > 0 ? '+' : '') + v, sx(v), f.b + 18, {align: 'center', size: 10.5, color: C.faint}); });
+    ctx.strokeStyle = hexA(C.ink, 0.5); ctx.beginPath(); ctx.moveTo(sx(0), f.t - 6); ctx.lineTo(sx(0), f.b + 6); ctx.stroke();
+    const rh = (f.b - f.t) / X.forest.length; rows = [];
+    X.forest.forEach((g, i) => { const y = f.t + rh * (i + 0.5), col = g.ci95[1] < 0 ? C.task : g.ci95[0] > 0 ? C.joint : C.muted;
+      txt(ctx, `${g.label} (${g.n})`, f.l - 10, y + 4, {align: 'right', size: 11.5, color: i ? C.ink2 : C.ink, w: i ? 400 : 600});
+      ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(sx(g.ci95[0] * e), y); ctx.lineTo(sx(g.ci95[1] * e), y); ctx.stroke();
+      ctx.fillStyle = col; ctx.beginPath(); ctx.arc(sx(g.paired_diff * e), y, 5, 0, 7); ctx.fill(); rows.push({y, g}); });
+    txt(ctx, '← more certain in contact', sx(-0.08), f.b + 36, {align: 'right', size: 10.5, color: C.task});
+    txt(ctx, 'less certain in contact →', sx(0.08), f.b + 36, {size: 10.5, color: C.joint});
+    // ---- chunk position bars
+    const b = {l: split + 40, r: W - 8, t: 30, b: topH - 50}, by = lin(0, 12, b.b, b.t), bw = (b.r - b.l) / X.phase_bits.length;
+    txt(ctx, 'Bits per frame by position in the 16-step chunk', split + 4, 14, {size: 11.5, color: C.ink2, w: 600});
+    [0, 4, 8, 12].forEach(v => { ctx.strokeStyle = C.line; ctx.beginPath(); ctx.moveTo(b.l, by(v)); ctx.lineTo(b.r, by(v)); ctx.stroke(); txt(ctx, String(v), b.l - 6, by(v) + 4, {align: 'right', size: 10.5, color: C.faint}); });
+    X.phase_bits.forEach((v, i) => { ctx.fillStyle = i === 0 ? C.task : hexA(C.task, 0.35); rr(ctx, b.l + i * bw + 1.5, by(v * e), bw - 3, by(0) - by(v * e), 2); ctx.fill(); });
+    txt(ctx, 'step 1', b.l + bw / 2, b.b + 16, {align: 'center', size: 10.5, color: C.faint}); txt(ctx, '16', b.r - bw / 2, b.b + 16, {align: 'center', size: 10.5, color: C.faint});
+    // ---- one episode: entropy trace with contact shading, and the frame under the cursor
+    const E = X.episodes[ei], n = E.T, im = imgs[ei], sp = E.sprite;
+    const p = {l: 40, r: W - 8, t: topH + 30, b: H - 26}, fw = Math.min(170, (p.r - p.l) * 0.3), tl = p.l, tr = p.r - fw - 18;
+    const tx = lin(0, n - 1, tl, tr), ty = lin(0, 16, p.b, p.t);
+    txt(ctx, `${E.language} · ${E.success ? 'success' : 'failure'}`, 0, topH + 14, {size: 11.5, color: C.ink2, w: 600});
+    ctx.fillStyle = hexA(C.force, 0.1); let i0 = null;
+    E.c.forEach((c, i) => { if (c && i0 === null) i0 = i; if ((!c || i === n - 1) && i0 !== null) { ctx.fillRect(tx(i0), p.t, tx(i) - tx(i0), p.b - p.t); i0 = null; } });
+    [0, 8, 16].forEach(v => { ctx.strokeStyle = C.line; ctx.beginPath(); ctx.moveTo(tl, ty(v)); ctx.lineTo(tr, ty(v)); ctx.stroke(); txt(ctx, String(v), tl - 6, ty(v) + 4, {align: 'right', size: 10.5, color: C.faint}); });
+    ctx.strokeStyle = hexA(C.task, 0.35); ctx.lineWidth = 1; ctx.beginPath(); let started = false;
+    E.H.forEach((v, i) => { if (v === null) { started = false; return; } const x = tx(i), y = ty(Math.min(v, 16)); started ? ctx.lineTo(x, y) : ctx.moveTo(x, y); started = true; }); ctx.stroke();
+    // centred 16-step mean: one chunk, so the chunk-start spikes average out
+    ctx.strokeStyle = C.task; ctx.lineWidth = 2.2; ctx.beginPath();
+    for (let i = 0; i < n; i++) { const w = E.H.slice(Math.max(0, i - 8), Math.min(n, i + 8)).filter(v => v !== null); if (!w.length) continue; const m = w.reduce((a, v) => a + v, 0) / w.length; i ? ctx.lineTo(tx(i), ty(m)) : ctx.moveTo(tx(i), ty(m)); } ctx.stroke();
+    txt(ctx, 'bits per frame (thin: each frame; thick: one-chunk mean)', tl, p.t - 4, {size: 10.5, color: C.faint}); txt(ctx, 'shaded: gripper in contact', tr, p.t - 4, {size: 10.5, color: C.force, align: 'right'});
+    txt(ctx, 'control step', (tl + tr) / 2, H - 6, {align: 'center', size: 11, color: C.muted});
+    const step = hx === null ? 0 : hx, fi = Math.min(sp.frames - 1, Math.floor(step / (sp.step[1] - sp.step[0])));
+    if (im.complete && im.naturalWidth) { const sx0 = (fi % sp.cols) * sp.px, sy0 = Math.floor(fi / sp.cols) * sp.px, fx = p.r - fw, fy = p.t;
+      ctx.drawImage(im, sx0, sy0, sp.px, sp.px, fx, fy, fw, fw); ctx.strokeStyle = C.line; ctx.strokeRect(fx, fy, fw, fw);
+      txt(ctx, `step ${sp.step[fi]}`, fx + 4, fy + fw + 14, {size: 10.5, color: C.muted}); }
+    if (hx !== null) { ctx.strokeStyle = hexA(C.ink, 0.4); ctx.beginPath(); ctx.moveTo(tx(hx), p.t); ctx.lineTo(tx(hx), p.b); ctx.stroke(); }
+    S._t = {tx, tl, tr, top: p.t, n};
+  }
+  stage.addEventListener('mousemove', ev => { const bb = stage.getBoundingClientRect(), x = ev.clientX - bb.left, y = ev.clientY - bb.top, t = S._t;
+    const r = rows.find(q => Math.abs(q.y - y) < 10 && x < S.w * 0.58);
+    if (r) { tip.show(x, r.y - 10, `<b>${r.g.label}</b><br>${r.g.n} episodes, ${Math.round(r.g.sr * 100)}% success<br>contact minus elsewhere: ${r.g.paired_diff > 0 ? '+' : ''}${r.g.paired_diff.toFixed(2)} bits [${r.g.ci95.map(v => v.toFixed(2)).join(', ')}]`); return; }
+    tip.hide();
+    if (t && y > t.top && x >= t.tl && x <= t.tr) { hx = clamp(Math.round((x - t.tl) / (t.tr - t.tl) * (t.n - 1)), 0, t.n - 1); draw(); } });
+  stage.addEventListener('mouseleave', () => { tip.hide(); });
+  S.onResize = draw; draw(); onView(stage, () => tween(1200, t => { T = t; draw(); }));
+});

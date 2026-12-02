@@ -7,7 +7,7 @@
 <meta name="description" content="Compressing robot actions into tokens is easy now. What the tokens refer to — which frame, how much force, in what order — decides whether a policy works, and whether it works on another robot.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261203b">
+<link rel="stylesheet" href="style.css?v=20261203d">
 </head>
 <body>
 <header class="top"><div class="in">
@@ -180,6 +180,7 @@
 <section id="policy" class="col">
 <h2><span class="k">6 · Policy</span>Policies stumble at contact</h2>
 <p>We traced 200 episodes of our best policy to see how it fails. It rarely gets lost in free space. Most failures happen at the object: the gripper presses without moving it, or it grasps, slips and grasps again. This is the contact regime of section 5. The tokens do not skimp there: the code spends 18 bits per frame in contact against 16 in free space. What they lack is a force channel. Every LIBERO task ends in contact, though, so this breakdown alone does not single out the tokens; we have not yet traced other tokenizers' failures the same way.</p>
+<p>The policy's own uncertainty tells the same story from the inside. Pooled over all episodes, it is no more or less certain while the gripper touches something. That null hides two opposite effects. In tasks with a drawer or the microwave, the policy is more certain whenever the gripper touches something, although not specifically when it touches the fixture itself. In plain pick and place, where contact is a grasp that can slip, it is less certain. Successful episodes resemble the first group; failed ones lean towards the second. The largest effect is not contact at all. The first frame of every chunk carries far more uncertainty than the rest, because that is where the policy commits to a new plan. Uncertainty is a property of the policy, not of the code, so this does not by itself say where a tokenizer should spend its bits. It does say that a contact-only account of where policies struggle is too simple.</p>
 </section>
 <figure class="fig wide" id="fig-fail">
   <div class="ft">Most failures happen in contact</div>
@@ -191,7 +192,7 @@
   <div class="ft">Where the policy hesitates</div>
   <div class="fs">Uncertainty of each emitted action token, aligned with the video and with contact.</div>
   <div class="ctrl"></div><div class="stage"></div>
-  <figcaption><b>Setup.</b> Entropy of the next-token distribution after grammar masking, live rollouts.</figcaption>
+  <figcaption><b>Setup.</b> End-effector Cover policy, live Franka rollouts on the LIBERO development half, seed 42; entropy of the next-token distribution after grammar masking, summed over the tokens that encode each frame. 67 of 100 traced episodes are shown; 33 were dropped because their token log could not be aligned with the video, mostly in libero_goal, so the groups are not a random sample. The contact-minus-elsewhere difference compares the same episode with itself and removes the chunk-position effect on the right before differencing; bars are 95% bootstrap intervals over episodes. Hover a row for details, or the trace to scrub the video.</figcaption>
 </figure>
 <figure class="fig wide" id="fig-crossarm">
   <div class="ft">A Franka-trained token policy on other arms</div>
@@ -330,13 +331,13 @@
 </main>
 </div>
 <footer>What Should an Action Token Mean? · December 2026 · <a href="v1/">earlier version</a></footer>
-<script src="data/data.js?v=20261203b"></script>
-<script src="js/core.js?v=20261203b"></script>
-<script src="js/figs_core.js?v=20261203b"></script>
-<script src="js/figs_force.js?v=20261203b"></script>
-<script src="js/figs_v2.js?v=20261203b"></script>
-<script src="js/figs_p1.js?v=20261203b"></script>
-<script src="js/figs_ep.js?v=20261203b"></script>
-<script src="js/figs_x.js?v=20261203b"></script>
+<script src="data/data.js?v=20261203d"></script>
+<script src="js/core.js?v=20261203d"></script>
+<script src="js/figs_core.js?v=20261203d"></script>
+<script src="js/figs_force.js?v=20261203d"></script>
+<script src="js/figs_v2.js?v=20261203d"></script>
+<script src="js/figs_p1.js?v=20261203d"></script>
+<script src="js/figs_ep.js?v=20261203d"></script>
+<script src="js/figs_x.js?v=20261203d"></script>
 </body>
 </html>
