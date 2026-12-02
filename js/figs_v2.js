@@ -12,7 +12,7 @@ fig('fig-hero2', (root, stage) => {
   const Q = P.map(p => p.map((v, j) => (v - cen[j]) / ext));
   const fr95 = D.a1 ? D.a1.arms.franka.p95[D.a1.eps.indexOf(0.05)] : 57;   // fingertip p95 for 0.05 rad on Franka
   const modes = {
-    task: {ev: H0.eef_cover.events, col: C.task, r: 5 / ext, label: 'End-effector tokens', promise: 'hand within 5 mm', n: H0.eef_cover.n_tok},
+    task: {ev: H0.eef_cover.events, col: C.task, r: 5 / ext, label: 'End-effector tokens', promise: 'command within 5 mm per axis', n: H0.eef_cover.n_tok},
     joint: {ev: H0.joint_cover.events, col: C.joint, r: fr95 / ext, label: 'Joint tokens', promise: `joints within 0.05 rad → hand within ~${Math.round(fr95)} mm`, n: H0.joint_cover.n_tok},
   };
   let mode = 'task', userPicked = false;

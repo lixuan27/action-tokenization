@@ -86,7 +86,7 @@ fig('fig-prefix', (root, stage, ctrl) => {
       const mor = P.codecs[k] && P.codecs[k].morph && P.codecs[k].morph[String(P.budgets[bi])];
       if (mor) { const key = k; cur[key] = cur[key] || mor.map(p => p.slice()); cur[key] = cur[key].map((p, i) => p.map((v, j) => lerp(v, mor[i][j], 0.18)));
         ctx.strokeStyle = col; ctx.lineWidth = 2.6; ctx.beginPath(); cur[key].forEach((p, i) => i ? ctx.lineTo(sx(p[1]), sy(p[2])) : ctx.moveTo(sx(p[1]), sy(p[2]))); ctx.stroke();
-        const c = P.codecs[k].curve[bi]; txt(ctx, `mean error ${Math.round(c.mae_full32_mm)} mm`, ox + 8, 34 + h + 2, {size:11.5, color:C.muted}); }
+        const c = P.codecs[k].curve[bi]; txt(ctx, `executed 16 steps: ${c.mae_first16_mm.toFixed(c.mae_first16_mm < 10 ? 1 : 0)} mm`, ox + 8, 34 + h - 12, {size:11, color:C.ink2, w:500}); txt(ctx, `all 32 steps: ${Math.round(c.mae_full32_mm)} mm`, ox + 8, 34 + h + 3, {size:10.5, color:C.faint}); }
       else txt(ctx, 'no decodable prefix', ox + w / 2, 40 + h / 2, {align:'center', size:12, color:C.faint}); });
   });
 });

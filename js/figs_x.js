@@ -1,0 +1,109 @@
+// X1: why EP-cover needs half the bits (a covering code pays for path length); X2: the drawer push under EP-cover, step by step.
+
+function htxt(ctx, s, x, y, o){ // text with a white halo, for labels drawn over point clouds
+  o = o || {}; ctx.font = `${o.w||400} ${o.size||12}px ${FONT}`; ctx.textAlign = o.align || 'left'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(255,255,255,0.92)';
+  ctx.lineJoin = 'round'; ctx.strokeText(s, x, y); txt(ctx, s, x, y, o); }
+
+// ---------- X1: three paths of one demonstration, and tokens against path length ----------
+fig('fig-anatomy', (root, stage) => {
+  const X = D.x1; if (!X) { pendingBox(stage, 'Path analysis not built yet.'); return; }
+  const S = canvasIn(stage, 2.15, 330), ctx = S.ctx, tip = tipFor(stage);
+  const P = {cmd: X.paths.cmd_integral, ep: X.paths.ep_target, hand: X.paths.hand};
+  const col = {cmd: C.faint, ep: C.task, hand: C.ink};
+  const lab = {cmd: 'Integrated commands (what the command cover encodes)', ep: 'Equilibrium-point targets (what EP-cover encodes)', hand: 'The hand'};
+  let zoom = 'full', T = 0, hov = null, meds = [];
+  const ctl = root.querySelector('.ctrl');
+  seg(ctl, [['full', 'Whole command path'], ['hand', 'Hand scale']], zoom, k => { zoom = k; draw(); });
+  const lg = document.createElement('div'); lg.className = 'legend';
+  lg.innerHTML = ['cmd', 'ep', 'hand'].map(k => `<span><i style="background:${col[k]}"></i>${lab[k]}</span>`).join('') + '<span><i style="background:transparent;border:1.5px solid #6b7280;border-radius:50%"></i>one token</span>';
+  stage.after(lg);
+  const cols = X.cols, iL = {cmd: cols.indexOf('L_cmd_mm'), ep: cols.indexOf('L_ep_mm')}, iT = {cmd: cols.indexOf('tok_cmd'), ep: cols.indexOf('tok_ep')};
+  const med = a => { const s = a.slice().sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
+  function draw(){
+    const W = S.w, H = S.h; ctx.clearRect(0, 0, W, H);
+    const split = Math.round(W * 0.52), e = ease(T);
+    // ---- left: side view (x, z) of episode 399, equal aspect
+    const m = {l: 14, r: 14, t: 26, b: 30}, x0 = m.l, x1 = split - 24, y0 = m.t, y1 = H - m.b;
+    const pts = zoom === 'full' ? P.cmd.concat(P.hand) : P.hand.concat(P.ep);
+    let ax = [1e9, -1e9], az = [1e9, -1e9]; pts.forEach(p => { ax[0] = Math.min(ax[0], p[0]); ax[1] = Math.max(ax[1], p[0]); az[0] = Math.min(az[0], p[2]); az[1] = Math.max(az[1], p[2]); });
+    const pad = zoom === 'full' ? 60 : 25, s = Math.min((x1 - x0) / (ax[1] - ax[0] + 2 * pad), (y1 - y0) / (az[1] - az[0] + 2 * pad));
+    const cx = (x0 + x1) / 2 - s * (ax[0] + ax[1]) / 2, cz = (y0 + y1) / 2 + s * (az[0] + az[1]) / 2;
+    const X2 = p => [cx + s * p[0], cz - s * p[2]];
+    ctx.save(); ctx.beginPath(); ctx.rect(x0, y0 - 18, x1 - x0, y1 - y0 + 36); ctx.clip();
+    const n = Math.max(2, Math.round(e * X.ex.T));
+    ['cmd', 'ep', 'hand'].forEach(k => { const Q = P[k]; ctx.strokeStyle = col[k]; ctx.lineWidth = k === 'hand' ? 2.4 : 1.8; ctx.setLineDash(k === 'cmd' ? [5, 4] : []);
+      ctx.beginPath(); Q.slice(0, n + 1).forEach((p, i) => { const [u, v] = X2(p); i ? ctx.lineTo(u, v) : ctx.moveTo(u, v); }); ctx.stroke(); ctx.setLineDash([]); });
+    // token positions on the two encoded paths
+    [['cmd', 0], ['ep', -1]].forEach(([k, off]) => { ctx.strokeStyle = hexA(col[k] === C.faint ? C.muted : col[k], 0.8); ctx.lineWidth = 1;
+      X.ex.token_frames[k].forEach(f => { const i = clamp(f + off, 0, P[k].length - 1); if (i > n) return; const [u, v] = X2(P[k][i]); ctx.beginPath(); ctx.arc(u, v, 2.6, 0, 7); ctx.stroke(); }); });
+    const [hu, hv] = X2(P.hand[0]); ctx.fillStyle = C.ink; ctx.beginPath(); ctx.arc(hu, hv, 4, 0, 7); ctx.fill();
+    txt(ctx, 'start', hu + 7, hv - 6, {size: 10.5, color: C.ink2});
+    ctx.restore();
+    // scale bar
+    const bar = zoom === 'full' ? 500 : 100; ctx.strokeStyle = C.muted; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x0 + 6, y1 + 14); ctx.lineTo(x0 + 6 + bar * s, y1 + 14); ctx.stroke();
+    txt(ctx, `${bar} mm`, x0 + 10 + bar * s, y1 + 18, {size: 10.5, color: C.muted});
+    txt(ctx, `Episode ${X.ex.episode}, side view (x–z). Tokens: ${X.ex.tokens.cmd} command vs ${X.ex.tokens.ep} EP`, x0, 14, {size: 11.5, color: C.ink2, w: 500});
+    // ---- right: tokens per window vs translation path (log x)
+    const r = {l: split + 50, r: W - 14, t: 26, b: H - 46};
+    const sx = logS(20, 4000, r.l, r.r), sy = lin(0, 110, r.b, r.t);
+    axes(ctx, r.l, r.t, r.r, r.b, {sx, sy, xt: [[30, '30'], [100, '100'], [300, '300'], [1000, '1k'], [3000, '3k']], yt: [0, 25, 50, 75, 100].map(v => [v, v]),
+      xl: 'translation path per 32-step window (mm, log)', yl: 'tokens per window'});
+    const hm = X.all.median_L_hand; ctx.strokeStyle = hexA(C.ink, 0.5); ctx.setLineDash([3, 4]); ctx.beginPath(); ctx.moveTo(sx(hm), r.t); ctx.lineTo(sx(hm), r.b); ctx.stroke(); ctx.setLineDash([]);
+    txt(ctx, "hand's own path", sx(hm) + 4, r.t + 10, {size: 10.5, color: C.ink2});
+    ['cmd', 'ep'].forEach(k => { ctx.fillStyle = hexA(k === 'cmd' ? C.muted : C.task, 0.18 * e + 0.02);
+      X.points.forEach(p => { const L = p[iL[k]]; if (L < 20) return; ctx.beginPath(); ctx.arc(sx(Math.min(L, 4000)), sy(Math.min(p[iT[k]], 110)), 2.1, 0, 7); ctx.fill(); }); });
+    meds = ['cmd', 'ep'].map(k => ({k, L: X.all['median_L_' + k], t: X.all['median_tok_' + k]}));
+    const [a, b] = meds; ctx.strokeStyle = hexA(C.task, 0.55); ctx.lineWidth = 2;
+    const ax0 = sx(a.L), ay0 = sy(a.t), bx = lerp(ax0, sx(b.L), e), by = lerp(ay0, sy(b.t), e);
+    ctx.beginPath(); ctx.moveTo(ax0, ay0); ctx.lineTo(bx, by); ctx.stroke();
+    meds.forEach((q, i) => { const x = i ? bx : ax0, y = i ? by : ay0; q.x = x; q.y = y; ctx.fillStyle = i ? C.task : '#fff'; ctx.strokeStyle = i ? C.task : C.muted; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(x, y, hov === q ? 7 : 5.5, 0, 7); ctx.fill(); ctx.stroke(); });
+    htxt(ctx, `median: ${Math.round(a.L)} mm, ${a.t} tokens`, sx(a.L) - 6, sy(a.t) - 12, {size: 10.5, color: C.muted, align: 'right'});
+    if (e > 0.9) htxt(ctx, `median: ${Math.round(b.L)} mm, ${b.t} tokens`, sx(b.L) - 10, sy(b.t) + 22, {size: 10.5, color: C.task, align: 'right'});
+  }
+  stage.addEventListener('mousemove', ev => { const bb = stage.getBoundingClientRect(), x = ev.clientX - bb.left, y = ev.clientY - bb.top;
+    hov = meds.find(q => Math.hypot(x - q.x, y - q.y) < 12) || null; draw();
+    if (hov) { const k = hov.k, A = X.all; tip.show(hov.x, hov.y - 10, k === 'cmd'
+      ? `<b>Command cover</b><br>median window: ${Math.round(A.median_L_cmd)} mm of commanded path, ${A.median_tok_cmd} tokens<br>commanded path = ${A.sum_ratio_L_cmd_over_hand}× the hand's`
+      : `<b>EP-cover</b><br>median window: ${Math.round(A.median_L_ep)} mm of target path, ${A.median_tok_ep} tokens<br>target path = ${A.sum_ratio_L_ep_over_hand}× the hand's; tokens ×${A.token_ratio_ep_over_cmd.toFixed(2)}`); }
+    else tip.hide(); });
+  stage.addEventListener('mouseleave', () => { hov = null; tip.hide(); draw(); });
+  S.onResize = draw; draw(); onView(stage, () => tween(2200, t => { T = t; draw(); }));
+});
+
+// ---------- X2: the drawer push, recorded commands vs EP-cover ----------
+fig('fig-push', (root, stage) => {
+  const X = D.x2; if (!X) { pendingBox(stage, 'Push traces not built yet.'); return; }
+  const S = canvasIn(stage, 2.0, 360), ctx = S.ctx, tip = tipFor(stage);
+  const conds = [['delta_raw', 'Recorded commands', C.muted], ['ep0.005', 'EP-cover, 5 mm', C.task]];
+  const rows = [['gap_sent', 'command-to-hand gap (mm)', 70], ['force', 'contact force (N)', 300], ['drawer', 'drawer opening (mm)', 180]];
+  const lg = document.createElement('div'); lg.className = 'legend'; lg.innerHTML = conds.map(c => `<span><i style="background:${c[2]}"></i>${c[1]}</span>`).join(''); stage.after(lg);
+  let T = 0, hx = null, sx;
+  const R = X.tr.delta_raw, n = X.T;
+  function draw(){
+    const W = S.w, H = S.h, m = {l: 64, r: 18, t: 10, b: 40}; ctx.clearRect(0, 0, W, H);
+    sx = lin(0, n - 1, m.l, W - m.r); const ph = (H - m.t - m.b) / rows.length, e = ease(T), k = Math.round(e * (n - 1));
+    // contact band from the recorded replay (force > 5 N)
+    ctx.fillStyle = hexA(C.force, 0.07); let i0 = null;
+    R.force.forEach((f, i) => { const on = f > 5; if (on && i0 === null) i0 = i; if ((!on || i === n - 1) && i0 !== null) { ctx.fillRect(sx(i0), m.t, sx(i) - sx(i0), H - m.t - m.b); i0 = null; } });
+    rows.forEach(([key, yl, top], ri) => { const y0 = m.t + ri * ph + 6, y1 = m.t + (ri + 1) * ph - 10, sy = lin(0, top, y1, y0);
+      ctx.strokeStyle = C.line; ctx.lineWidth = 1; [0, top / 2, top].forEach(v => { ctx.beginPath(); ctx.moveTo(m.l, sy(v)); ctx.lineTo(W - m.r, sy(v)); ctx.stroke(); txt(ctx, String(v), m.l - 8, sy(v) + 4, {align: 'right', size: 10.5, color: C.faint}); });
+      txt(ctx, yl, m.l + 6, y0 + 2, {size: 11, color: C.ink2, w: 500});
+      conds.forEach(([c, , cc]) => { const v = X.tr[c][key]; ctx.strokeStyle = cc; ctx.lineWidth = c === 'ep0.005' ? 2 : 1.6;
+        ctx.beginPath(); for (let i = 0; i <= k; i++) { const y = sy(Math.min(v[i], top)); i ? ctx.lineTo(sx(i), y) : ctx.moveTo(sx(i), y); } ctx.stroke(); });
+      if (key === 'force' && e > 0.95) { const s = X.summary['ep0.005'], r = X.summary.delta_raw;
+        htxt(ctx, `one impact step: ${Math.round(s.peak_force_N)} N (recorded: ${Math.round(r.peak_force_N)} N)`, sx(s.peak_force_step) - 8, sy(Math.min(s.peak_force_N, top)) + 4, {size: 10.5, color: C.task, align: 'right'});
+        htxt(ctx, `impulse: EP ${s.impulse_Ns} vs recorded ${r.impulse_Ns} N·s`, W - m.r - 4, y1 - 4, {size: 10.5, color: C.muted, align: 'right'}); }
+    });
+    const xt = [0, 25, 50, 75, 100, 125].filter(v => v < n);
+    xt.forEach(v => txt(ctx, String(v), sx(v), H - m.b + 16, {align: 'center', size: 10.5, color: C.faint}));
+    txt(ctx, 'control step (20 Hz)', (m.l + W - m.r) / 2, H - 6, {align: 'center', size: 12, color: C.muted});
+    txt(ctx, 'contact', sx(R.force.findIndex(f => f > 5)) + 4, H - m.b - 4, {size: 10, color: C.force});
+    if (hx !== null) { ctx.strokeStyle = hexA(C.ink, 0.35); ctx.beginPath(); ctx.moveTo(sx(hx), m.t); ctx.lineTo(sx(hx), H - m.b); ctx.stroke(); }
+  }
+  stage.addEventListener('mousemove', ev => { const bb = stage.getBoundingClientRect(), x = ev.clientX - bb.left;
+    if (!sx) return; const i = clamp(Math.round(sx.inv(x)), 0, n - 1); hx = i; draw();
+    const v = c => X.tr[c]; tip.show(sx(i), 30, `<b>step ${i}</b><br>` + conds.map(([c, l]) => `${l}: gap ${v(c).gap_sent[i]} mm · ${v(c).force[i]} N · drawer ${v(c).drawer[i]} mm`).join('<br>')); });
+  stage.addEventListener('mouseleave', () => { hx = null; tip.hide(); draw(); });
+  S.onResize = draw; draw(); onView(stage, () => tween(2600, t => { T = t; draw(); }));
+});

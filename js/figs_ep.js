@@ -7,7 +7,7 @@ fig('fig-ep', (root, stage) => {
   const lv = ['0.002', '0.005', '0.01'];
   const mk = (pre, lab, col) => ({lab, col, pts: lv.map(e => { const c = pre === 'u' ? `u${e}_clip` : `ep${e}`, p = E.points[c];
     return p && E.bpf[c] !== undefined ? Object.assign({}, p, {eps: +e, bpf: E.bpf[c]}) : null; }).filter(Boolean)});
-  const series = [mk('u', 'Command cover (eef_lib, as shipped)', C.muted), mk('ep', 'EP-cover: equilibrium-point targets', C.task)];
+  const series = [mk('u', 'Command cover (the code our policy uses)', C.muted), mk('ep', 'EP-cover: equilibrium-point targets', C.task)];
   const raw = E.points.raw;
   const lg = document.createElement('div'); lg.className = 'legend'; lg.innerHTML = series.map(s => `<span><i style="background:${s.col}"></i>${s.lab}</span>`).join(''); stage.after(lg);
   let T = 0, hov = null;
