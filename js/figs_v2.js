@@ -292,3 +292,16 @@ fig('fig-bits', (root, stage, ctrl) => {
   stage.addEventListener('mouseleave', () => { hov = null; tip.hide(); draw(); });
   S.onResize = draw; draw(); onView(stage, () => tween(900, t => { T = 1; draw(); }));
 });
+
+// ---------- A2 clips: one demonstration replayed through four codes, side by side ----------
+fig('fig-bits', (root) => {
+  const A = D.a2; if (!A || !A.clips || !A.clips.items.length) return;
+  const lab = {'eef_raw': 'Uncompressed commands', 'eef_p0.02': 'End-effector cover, 20 mm', 'joint_e0.05': 'Joint cover, 0.05 rad', 'eef_p0.04': 'End-effector cover, 40 mm'};
+  const g = document.createElement('div'); g.className = 'clips';
+  g.innerHTML = A.clips.items.map(c => `<div class="clip-c"><video muted loop playsinline preload="metadata" src="${c.src}"></video>
+    <div class="clip-l"><span>${lab[c.key] || c.key}</span><b class="${c.ok ? 'ok' : 'bad'}">${c.ok ? 'stove on' : 'missed'}</b></div></div>`).join('');
+  const cap = root.querySelector('figcaption'); root.insertBefore(g, cap);
+  const vids = [...g.querySelectorAll('video')];
+  const io = new IntersectionObserver(es => es.forEach(e => vids.forEach(v => { if (e.isIntersecting) { v.currentTime = 0; v.play().catch(() => {}); } else v.pause(); })), {threshold: 0.3});
+  io.observe(g);
+});
