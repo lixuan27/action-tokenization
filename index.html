@@ -1,400 +1,254 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Beyond Compression: The Physics of Action Tokenization</title>
-<meta name="description" content="A visual-first 3D empirical monograph on cross-embodiment robot action tokenization: decoding geometry, task-space grounding, impedance contact force, and closed-loop adaptation.">
-<meta name="theme-color" content="#FAF9F6">
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23EAF1FC'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%231D5FD6'/%3E%3C/svg%3E">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400;1,6..72,500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<title>What Should an Action Token Mean?</title>
+<meta name="description" content="Compressing robot actions into tokens is easy now. What the tokens refer to — which frame, how much force, in what order — decides whether a policy works, and whether it works on another robot.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<header class="top"><div class="in">
+  <span class="brand"><i></i>Action Tokens</span>
+  <nav><a href="#compression">Compression</a><a href="#frame">Frame</a><a href="#dialects">Dialects</a><a href="#force">Force</a><a href="#policy">Policy</a><a href="#future">Ahead</a></nav>
+</div><div class="progress"></div></header>
 
-<div class="scroll-progress" id="scroll-progress"></div>
+<div class="layout">
+<aside class="toc"><ol>
+  <li><a href="#compression">Better reconstruction does not make a better policy</a></li>
+  <li><a href="#frame">A tolerance belongs to a frame</a></li>
+  <li><a href="#dialects">One vocabulary, five dialects</a></li>
+  <li><a href="#force">Poses forget force</a></li>
+  <li><a href="#policy">Policies stumble where tokens say least</a></li>
+  <li><a href="#order">Order lets a policy stop early</a></li>
+  <li><a href="#future">Where action tokenizers are heading</a></li>
+  <li><a href="#methods">Setup and references</a></li>
+</ol></aside>
 
-<header class="topbar">
-  <div class="topbar-inner">
-    <a class="brand" href="#prologue"><span class="brand-dot"></span><span>Beyond Compression</span></a>
-    <nav class="top-nav" aria-label="Chapters">
-      <a href="#ch-decoding">I. Decoding</a>
-      <a href="#ch-contact">II. Coverage</a>
-      <a href="#ch-manifold">III. Manifold</a>
-      <a href="#ch-force">IV. Force</a>
-      <a href="#ch-loop">V. Closed-Loop</a>
-      <a href="https://github.com/lixuan27/action-tokenization" target="_blank" rel="noopener" class="gh-pill">GitHub ↗</a>
-    </nav>
-  </div>
-</header>
-
-<!-- ====================================================================== -->
-<!-- MONOGRAPH COVER & PAPER-STYLE INTRODUCTION                             -->
-<!-- ====================================================================== -->
-<header class="monograph-head" id="prologue">
-  <div class="eyebrow">
-    <span>November 2026</span>
-    <span class="eyebrow-dot"></span>
-    <span>Cross-Embodiment Robotics</span>
-    <span class="eyebrow-dot"></span>
-    <span>Six Interactive 3D Studio Films</span>
-  </div>
-  <h1>Beyond Compression<em>The Physics of Action Tokenization</em></h1>
-  <p class="monograph-dek">As frontier LLM agents take over high-level planning, the action layer beneath them decides whether semantic plans actually succeed in physical contact and across different robot bodies.</p>
-</header>
-
-<section class="prose-band">
-  <p>Frontier LLM agents such as Opus-class reasoning models have rapidly become reliable high-level planners for robotics. Because task decomposition and symbolic reasoning now work well at the top of the stack, we think the decisive bottleneck in embodied AI has shifted down to the action layer. In practice, this layer serves as the contract that turns a planner's semantic intent into smooth and forceful control across different physical robots.</p>
-
-  <p>Most research on action tokenizers still evaluates them by how tightly they reconstruct demonstrations offline.<sup class="fn">1,4,6</sup> Holding a single <code>Qwen3-VL-2B</code> backbone fixed across nine controlled experiments, we observe that low offline error tells us surprisingly little about closed-loop control. Below, we walk through five concrete mechanisms—each paired with an interactive 3D study—explaining why action representations succeed or fail in the real world and what we think builders should take away when designing an action stack beneath an LLM agent.</p>
-</section>
-
-<!-- FILM 00: 3D TOPOGRAPHIC GROUNDING RIDGE -->
-<div class="film-wrap">
-  <figure class="film-card" style="margin:0;">
-    <div class="film-viewport" id="vp-hero">
-      <div class="film-badge"><span class="pulse"></span><span>Prologue · <em>Why Offline Fidelity Diverges from Control</em></span></div>
-      <div class="film-orbit-hint">Drag to orbit in 3D</div>
-      <div class="film-subtitle" id="sub-hero">Offline precision improves leftward along the flat valley while closed-loop control climbs the orthogonal ridge of physical structure.</div>
-    </div>
-    <div class="film-bar">
-      <div class="ctrl-row">
-        <button type="button" class="fbtn on" id="hero-play">❚❚ Pause Crane</button>
-        <button type="button" class="fbtn" id="hero-reset">Reset Camera</button>
-      </div>
-      <span class="fslider-lbl">Empirical control surface across fixed Qwen3-VL-2B &amp; multi-arm studies</span>
-    </div>
-  </figure>
-  <p class="film-caption"><strong>Film 00 · Offline bitrate versus physical structure.</strong> Near-lossless quantization (<code>Bin256</code>) stays on the 17% floor despite millimeter accuracy, whereas causal timing, task-space grounding, and sparse force pulses lift execution onto the high-success ridge.</p>
+<main>
+<div class="col titleblock">
+  <div class="crumb">Blog › Action tokenization</div>
+  <div class="date">December 2026</div>
+  <h1>What Should an Action Token Mean?</h1>
+  <p class="dek">Turning robot motion into tokens is now easy. Our experiments show that what decides success is what each token refers to: which frame, how much force, and in what order.</p>
+  <div class="byline"><span class="av">LH</span>By Lixuan He</div>
 </div>
 
-<!-- ====================================================================== -->
-<!-- CHAPTER I · DECODING GEOMETRY & ANYTIME CONTROL                        -->
-<!-- ====================================================================== -->
-<section class="chapter-head" id="ch-decoding">
-  <div class="chapter-kicker">Chapter I · Token Order &amp; Latency</div>
-  <h2>Token order decides whether a policy can <em>stop decoding early</em></h2>
-</section>
+<figure class="fig hero wide" id="fig-hero2"><div class="stage"></div></figure>
+<p class="col small muted" style="margin-top:6px">One LIBERO demonstration, tokenized twice by the same covering code. In the end-effector frame each token promises the hand stays within 5 mm. In joint space the code emits a third as many tokens, but each promises only 0.05 rad per joint, which on this arm lets the fingertip drift by up to about 6 cm (95th percentile).</p>
 
-<section class="prose-band">
-  <p>When a frontier LLM agent updates a plan in real time, the action decoder beneath it often needs to cut latency without retraining.<sup class="fn">7,8,9,10</sup> We observe that whether a policy survives early truncation depends almost entirely on how the tokenizer orders information across positions. In a global spectral codec like <code>FAST</code>,<sup class="fn">1</sup> early tokens carry global frequency components, so dropping later tokens or perturbing one early token distorts the entire trajectory. By contrast, ordering tokens causally along time in <code>Cover</code><sup class="fn">4</sup> lets the decoder stop halfway through a chunk—running <strong>1.85× faster</strong> while preserving closed-loop execution—because the prefix already defines the exact steps the robot executes first. Similarly, ordering tokens from coarse to fine in <code>OAT</code><sup class="fn">11</sup> holds <strong>80%</strong> success at half the tokens because early slots already capture the main motion shape.</p>
-
-  <p>Our takeaway is straightforward: we think action vocabularies should adopt causal or coarse-to-fine ordering so upper-level agents can trade decoding compute for reaction speed on demand.</p>
-</section>
-
-<!-- FILM 01: 3D VOLUMETRIC TOKEN RIBBON & MULTI-CODEC TRAJECTORIES -->
-<div class="film-wrap">
-  <figure class="film-card" style="margin:0;">
-    <div class="film-viewport" id="vp-anytime">
-      <div class="film-badge"><span class="pulse"></span><span>Film I · <em>Token Order Under Early Stopping</em></span></div>
-      <div class="film-orbit-hint">Drag to orbit · Scrub budget gate</div>
-      <div class="film-subtitle" id="sub-anytime">Drag the cobalt budget gate to see why causal and coarse-to-fine token orders preserve trajectory shape when decoding stops early.</div>
-    </div>
-    <div class="film-bar">
-      <div class="ctrl-row">
-        <button type="button" class="fbtn on" data-f1-mode="anytime">Anytime Stream</button>
-        <button type="button" class="fbtn amber" data-f1-mode="blast">Single-Token Blast</button>
-        <button type="button" class="fbtn on" id="f1-sweep">❚❚ Auto-Sweep</button>
-      </div>
-      <div class="fslider-wrap" id="f1-budget-wrap">
-        <span class="fslider-lbl">Token Budget Gate</span>
-        <input type="range" id="f1-slider" class="frange" min="15" max="100" value="55" aria-label="Autoregressive token budget">
-        <span class="fslider-val" id="f1-val">55%</span>
-      </div>
-      <div class="ctrl-row" id="f1-blast-wrap" style="display:none;">
-        <button type="button" class="fbtn amber on" data-bcodec="FAST">FAST (global cliff)</button>
-        <button type="button" class="fbtn" data-bcodec="OAT">OAT (smooth taper)</button>
-        <button type="button" class="fbtn" data-bcodec="Bin256">Bin256 (local glitch)</button>
-      </div>
-    </div>
-  </figure>
-  <p class="film-caption"><strong>Film I · Why token order controls early stopping (Exp 1 &amp; Exp 6).</strong> Real 32-step LIBERO end-effector paths reconstructed under truncation, paired with closed-loop <code>Qwen3-VL-2B</code> evaluations in the upper right.</p>
+<div class="col tldr">
+  <h4>In five points</h4>
+  <ol>
+    <li><b>Compression is cheap.</b> A zero-parameter covering code bounds every reconstruction error, and lower offline error does not rank closed-loop policies.</li>
+    <li><b>A tolerance belongs to a frame.</b> For an autoregressive token policy, the same codec succeeds in end-effector space and collapses in joint space: each milliradian of joint slack becomes about a millimetre at the fingertip.</li>
+    <li><b>One vocabulary, five dialects.</b> Joint tokens compress a new robot almost for free, yet each robot spells the same reach differently. In a task frame, the spellings coincide.</li>
+    <li><b>Poses forget force.</b> Replaying where the hand went, rather than where it was told to go, leaves drawers shut. Under impedance control, the push lives in the gap between command and measurement.</li>
+    <li><b>Policies stumble where tokens say least.</b> Most failures of our best policy happen at contact, the moment today's tokens describe worst.</li>
+  </ol>
 </div>
 
-<div class="drawer-wrap">
-  <details class="appendix">
-    <summary>Appendix Table I · Complete 600-Window Perturbation &amp; Bitrate Audit</summary>
-    <div class="appendix-body">
-      <div class="tbl-wrap">
-        <table>
-          <thead>
-            <tr><th>Codec</th><th class="n">Tok/win</th><th class="n">Clean MAE</th><th class="n">1-Tok p50</th><th class="n">1-Tok p90</th><th class="n">Fallback</th><th class="n">PRC@32</th></tr>
-          </thead>
-          <tbody id="tbl-exp1-body"></tbody>
-        </table>
-      </div>
-    </div>
-  </details>
+<!-- 1 -->
+<section id="compression" class="col">
+<h2><span class="k">1 · Compression</span>Better reconstruction does not make a better policy</h2>
+<p>Most action tokenizers are judged by how well they reconstruct demonstrations. That race is close to finished. ActionCodec2's streaming covering code,<sup class="c"><a href="#r-ac2">1</a></sup> which has no learned weights, keeps every step inside a fixed tolerance. We fitted its vocabularies on our own data. On our panel it beat a 29M-parameter learned graph tokenizer that we spent over a thousand GPU-hours on.</p>
+<p>So we held the policy fixed, a Qwen3-VL-2B that emits action tokens autoregressively, and changed only the tokenizer. The most faithful code, uniform bins, was the worst policy: it needs 224 tokens per chunk. A coarse-to-fine code whose worst errors reach 19 cm still beat the bins by a wide margin.</p>
+</section>
+<figure class="fig wide" id="fig-fidelity">
+  <div class="ft">Offline error does not order the policies</div>
+  <div class="fs">Each bubble is one tokenizer trained into the same VLA. Bubble area is tokens per chunk.</div>
+  <div class="ctrl"></div><div class="stage"></div>
+  <figcaption><b>Setup.</b> Reconstruction measured on 600 LIBERO validation chunks of 32 steps, in end-effector millimetres. Success is the mean of LIBERO spatial, goal and long, development half, seed 42; 100–250 episodes per suite. Hover for numbers.</figcaption>
+</figure>
+<p class="col">Three other groups found the same this autumn. BiCAT measures a Spearman correlation of −0.13 between reconstruction and success across sixteen bimanual tokenizer settings.<sup class="c"><a href="#r-bicat">2</a></sup> A controlled study ranks autoencoder, PCA and DCT codes in one order by reconstruction and in the opposite order by control,<sup class="c"><a href="#r-ae">14</a></sup> and MPQ's reconstruction keeps improving after closed-loop success has stopped.<sup class="c"><a href="#r-mpq">15</a></sup> Once errors are bounded, what matters is what the tokens refer to.</p>
+
+<!-- 2 -->
+<section id="frame" class="col">
+<h2><span class="k">2 · Frame</span>A tolerance belongs to a frame</h2>
+<p>We ran the same covering codec twice, once on end-effector poses and once on joint angles, and trained the same policy on each. The end-effector version became our best policy. The joint version, at a tolerance that looks tight in radians, fell to a quarter of that.</p>
+<p>A joint tolerance is a promise about angles, while the task cares about the fingertip. The arm turns angular slack into positional error. Across five arms we measured roughly one millimetre at the fingertip per milliradian of joint slack, so a tolerance of 0.05 rad, which sounds tight, lets the hand wander about five centimetres. That is ten times the end-effector code's 5 mm, and the arms differ from each other by only about fifteen percent, so the problem is the frame rather than any particular body.</p>
+</section>
+<figure class="fig wide" id="fig-frame">
+  <div class="ft">Same codec, same VLA: the frame decides</div>
+  <div class="fs">Closed-loop success on LIBERO by tokenizer. <span class="task">Blue</span>: tokens describe the end effector. <span class="joint">Orange</span>: tokens describe joints.</div>
+  <div class="ctrl"></div><div class="stage"></div>
+  <figcaption><b>Setup.</b> Qwen3-VL-2B, 30k steps, development half (episodes 0–24 per task), seed 42. Cover rows: 250 episodes per suite; other rows: 100. OAT is a learned coarse-to-fine joint tokenizer, and it shows that joint space can work when precision is spent well.</figcaption>
+</figure>
+<figure class="fig wide" id="fig-lens">
+  <div class="ft">The tolerance lens: joint slack, seen at the fingertip</div>
+  <div class="fs">Pick an arm and a joint tolerance; the cloud shows where the fingertip can end up.</div>
+  <div class="ctrl"></div><div class="stage"></div>
+  <figcaption><b>Setup.</b> Forward kinematics in MuJoCo. Each joint is perturbed uniformly within ±tolerance, 400 samples at each of 60 workspace poses per arm taken from LIBERO-10 hand positions. Franka uses the robosuite model; the other arms are MuJoCo Menagerie models without meshes, so only their kinematics is exact. The cloud is drawn at one representative pose.</figcaption>
+</figure>
+<p class="col">Replay on a single arm tells a more careful story. On the Franka that recorded the demonstrations, the two covering codes buy success at almost the same price in bits, and both match the uncompressed commands at about 17 bits per frame, where uniform bins need 49. At 0.05 rad the joint code still replays more than half of the demonstrations, yet every joint-token policy we trained stayed near 20%. Tolerance explains part of that gap. The rest is what the policy has to learn, and the next section shows why joint tokens are hard to learn.</p>
+<figure class="fig wide" id="fig-bits">
+  <div class="ft">On one arm, the frame barely changes the price of replay</div>
+  <div class="fs">Open-loop replay success against the bits each code spends. Whiskers are 95% intervals.</div>
+  <div class="ctrl"></div><div class="stage"></div>
+  <figcaption><b>Setup.</b> Franka, four seen LIBERO task files, 25 demonstrations each (100 replays per point), no feedback except that the joint code re-anchors on measured joints every 16 steps; the second toggle charges the joint code for that re-planning. Bits are tokens × log<sub>2</sub>(vocabulary) per frame over 32-step windows; bins are a fixed-length code. Labels give each code's tolerance or bin count. Hover for numbers.</figcaption>
+</figure>
+
+<!-- 3 -->
+<section id="dialects" class="col">
+<h2><span class="k">3 · Dialects</span>One vocabulary, five dialects</h2>
+<p>Fit a joint-space vocabulary on thirteen robots and it encodes an unseen arm with only 0.2–3.5% more tokens. That looks like transfer, but it is compression transfer: the symbols are shared while their meaning is not.</p>
+<p>To see the dialects directly, we moved twenty demonstrations onto five arms with inverse kinematics, so that every hand passes through the same poses within a millimetre, and tokenized each arm's motion. In the task frame the five arms write the same 32-step window with identical tokens 74% of the time. In joint space they agree 3% of the time. Even the same Franka, following the same hand path with a different inverse-kinematics solution, agrees only 8% of the time: the joint spelling depends on the body and on a choice the task never sees.</p>
+</section>
+<figure class="fig wide" id="fig-dialects">
+  <div class="ft">Five spellings of one motion</div>
+  <div class="fs">The same hand path on five arms, tokenized in joint space and in the task frame.</div>
+  <div class="ctrl"></div><div class="stage"></div>
+  <figcaption><b>Setup.</b> 20 LIBERO demonstrations (five per suite) retargeted to each arm by inverse kinematics, every frame within 1 mm and 0.5° of the Franka hand; a window counts only where both arms of a pair realise it. Joint tokens: per-joint covering code at 0.05 rad with a vocabulary fitted on thirteen robots. Task tokens: the task-frame covering code at 5 mm and 0.02 rad on each arm's realised hand path. Kinematics only, no controller.</figcaption>
+</figure>
+<p class="col">GaugeBench finds the policy-side version of this: re-describing a training robot with one joint axis flipped hurts more than meeting a new robot.<sup class="c"><a href="#r-gauge">16</a></sup> Across many windows the dialects become geography. In joint space, a window's nearest neighbours mostly come from the same robot; in the task frame, they come from windows that move the same way.</p>
+<figure class="fig wide" id="fig-manifold">
+  <div class="ft">The same reaches, tokenized two ways</div>
+  <div class="fs">Each dot is one token window. Slide from joint-frame tokens to task-frame tokens.</div>
+  <div class="ctrl"></div><div class="stage"></div>
+  <figcaption><b>Setup.</b> 180 windows of 32 steps per arm from the same LIBERO demonstrations replayed on each arm. Joint windows are bags of per-joint 0.1 rad steps; task windows are bags of task-frame cover tokens. 2-D PCA for display; neighbour statistics use the 10 nearest windows in the full feature space. Motion colour is the dominant axis of the window's displacement.</figcaption>
+</figure>
+<p class="col">The dialects matter for a policy. A linear probe that reads motion from Franka's joint tokens predicts worse than a constant on three of four other arms. Read from task-frame tokens, the same probe transfers almost unchanged.</p>
+<figure class="fig wide" id="fig-probe">
+  <div class="ft">Reading motion from another robot's tokens</div>
+  <div class="fs"><span class="joint">Joint-frame tokens</span> versus <span class="task">task-frame tokens</span>, probe trained on Franka only.</div>
+  <div class="stage"></div>
+  <figcaption><b>Setup.</b> Ridge probe from a token window to its 3-D end-effector displacement. Each arm's own probe reaches R² 0.82–0.87.</figcaption>
+</figure>
+<p class="col">Recent cross-embodiment work arrives at the same place from other directions. RoboMorpher conditions its tokenizer on morphology, but the gain comes from supervising 3-D link poses. Conditioning alone falls below plain joint control.<sup class="c"><a href="#r-morpher">3</a></sup> Social Humanoid's shared codebook reconstructs both bodies well, yet paired frames share no codes until it adds alignment losses.<sup class="c"><a href="#r-social">4</a></sup></p>
+
+<!-- 4 -->
+<section id="force" class="col">
+<h2><span class="k">4 · Force</span>Poses forget force</h2>
+<p>A task frame fixes geometry but not contact. When we replayed demonstrations on four arms using the poses the Franka actually reached, free-space tasks transferred well. Drawers mostly stayed shut, even though the hands followed the recorded paths closely.</p>
+<p>The reason is impedance control. The controller pushes in proportion to the gap between the commanded pose and the measured one. A demonstrator opening a drawer commands a pose a few centimetres beyond the handle, and the hand stops at the handle. Recording the achieved pose throws that gap away, and with it the push.</p>
+</section>
+<figure class="fig wide" id="fig-spring">
+  <div class="ft">The push lives in the gap</div>
+  <div class="fs">One drawer demonstration replayed three ways. Dashed lines show the other two replays.</div>
+  <div class="ctrl"></div><div class="stage"></div>
+  <figcaption><b>Setup.</b> LIBERO "open the middle drawer of the cabinet", one recorded human demonstration replayed open loop under the task's operational-space controller. <i>Recorded commands</i>: the original delta commands. <i>Reached poses only</i>: the hand poses the Franka reached in that replay, sent as absolute targets. <i>Reached poses + gap</i>: the same targets plus the recorded command-minus-hand offset. Positions are in the world frame; force is the gripper's summed contact force. Video: Franka at nominal stiffness. Other arms are MuJoCo Menagerie kinematics with the Panda gripper.</figcaption>
+</figure>
+<p class="col">On the Franka at nominal stiffness, the recorded commands open the drawer 161 mm with a peak contact force of 184 N. Sent back as targets, the poses the hand actually reached push with only 31 N, and the drawer stops at 50 mm. Adding the gap back restores the full opening. The other three arms agree: at nominal stiffness the reached poses alone never open the drawer past 50 mm, while with the gap restored it opens fully on the IIWA and the Kinova and to 96 mm on the UR5e. A stiffer controller makes up part of the loss, and at twice the stiffness the reached poses do open the drawer on three of the four arms. That is the point: what is missing is a force, and force is gap times stiffness.</p>
+<figure class="fig wide" id="fig-drawer">
+  <div class="ft">Free-space motion transfers across arms; contact needs the force gap</div>
+  <div class="fs">Open-loop replay on four arms. Adding back the command-minus-measurement gap restores the drawers.</div>
+  <div class="ctrl"></div><div class="stage"></div>
+  <figcaption><b>Setup.</b> 20 demonstrations per task, robosuite 1.5 arm models with the same gripper, operational-space control. The force gap is re-expressed per arm through its stiffness. Hover for counts.</figcaption>
+</figure>
+<p class="col">The gap is a force, scaled by the controller's stiffness. Holding the Franka's hand against the drawer and adding a fixed gap produces a finger force that grows linearly with both. The same 10 mm offset gives 7 N with a soft controller and 43 N with a stiff one, so a force channel must be stated in newtons, not as a pose offset.</p>
+<figure class="fig wide" id="fig-dose">
+  <div class="ft">The gap is a force in units of stiffness</div>
+  <div class="fs">Finger contact force as a function of the command-to-hand gap, for four controller stiffnesses.</div>
+  <div class="stage"></div>
+  <figcaption><b>Setup.</b> Franka at the LIBERO top-drawer handle, operational-space control, 3 seeds per point, 90th-percentile force over the hold. In this static hold the drawer did not open at any setting; the opening itself needs the motion in the demonstrations, shown above. Hover for values.</figcaption>
+</figure>
+<p class="col">Among the action tokenizers posted since September that we read, none carries a force or contact channel. The closest work treats force as a question of action space instead. Impedance Cloning imitates the equilibrium point and stiffness the operator commanded rather than the pose the arm reached,<sup class="c"><a href="#r-impclone">10</a></sup> and Compliance for Free has a VLA emit stiffness alongside pose.<sup class="c"><a href="#r-cff">11</a></sup> Systems also read the command-minus-state residual as a signal: RoboThink diagnoses faults from it, and AMP1 infers geometry from it.<sup class="c"><a href="#r-robothink">5</a>,<a href="#r-amp1">6</a></sup></p>
+
+<!-- 5 -->
+<section id="policy" class="col">
+<h2><span class="k">5 · Policy</span>Policies stumble where tokens say least</h2>
+<p>We traced 200 episodes of our best policy to see how it fails. It rarely gets lost in free space. Most failures happen at the object: the gripper presses without moving it, or it grasps, slips and grasps again. This is the regime of section 4, where the tokens carry the least information.</p>
+</section>
+<figure class="fig wide" id="fig-fail">
+  <div class="ft">Most failures happen in contact</div>
+  <div class="fs">Each square is one episode of the end-effector Cover policy.</div>
+  <div class="stage"></div>
+  <figcaption><b>Setup.</b> LIBERO goal and long, development half, seed 42; categories from per-step traces of hand travel, gripper closures and object motion.</figcaption>
+</figure>
+<figure class="fig wide" id="fig-entropy">
+  <div class="ft">Where the policy hesitates</div>
+  <div class="fs">Uncertainty of each emitted action token, aligned with the video and with contact.</div>
+  <div class="ctrl"></div><div class="stage"></div>
+  <figcaption><b>Setup.</b> Entropy of the next-token distribution after grammar masking, live rollouts.</figcaption>
+</figure>
+<figure class="fig wide" id="fig-crossarm">
+  <div class="ft">A Franka-trained token policy on other arms</div>
+  <div class="fs">The same checkpoint, closed loop, with a different robot in the scene.</div>
+  <div class="ctrl"></div><div class="stage"></div>
+  <figcaption><b>Setup.</b> LIBERO development half, same gripper on every arm.</figcaption>
+</figure>
+
+<section id="order" class="col">
+<h2><span class="k">6 · Order</span>Order lets a policy stop early</h2>
+<p>Token order decides what a partial sequence means. In a frequency code, early tokens carry global shape, so a cut-off sequence distorts the whole chunk. In a code that is causal in time, a prefix is exactly the first steps the robot will run. A coarse-to-fine code gives a blurred sketch of the whole chunk. Stopping decoding halfway made our policy's chunks 1.85× faster and cost 8 points of success on 50 episodes.</p>
+</section>
+<figure class="fig wide" id="fig-prefix">
+  <div class="ft">What a prefix of the tokens already says</div>
+  <div class="fs">The same 32-step chunk decoded from the first k% of its tokens. Dashed: ground truth.</div>
+  <div class="ctrl"></div><div class="stage"></div>
+  <figcaption><b>Setup.</b> One LIBERO validation chunk, side view (y–z, mm); errors are means over 200 chunks.</figcaption>
+</figure>
+
+<!-- 7 -->
+<section id="future" class="col">
+<h2><span class="k">7 · Ahead</span>Where action tokenizers are heading</h2>
+<p>Read together, our experiments and the autumn's papers point in one direction. The tokenizer is turning from a compressor into an interface, a contract between a policy and a body. The matrix below places this season's work against the clauses of that contract.</p>
+</section>
+<figure class="fig wide" id="fig-contract">
+  <div class="ft">The action contract, clause by clause</div>
+  <div class="fs">Filled: the paper's central contribution. Ring: it touches the question. Hover a row for its finding.</div>
+  <div class="stage"></div>
+  <figcaption><b>Reading.</b> Placement is our reading of each paper; findings and numbers are the authors'. Papers were found by scanning all cs.RO listings from September to early December 2026 for tokenization, action-representation and embodiment titles. The last three rows study action spaces, not tokenizers.</figcaption>
+</figure>
+<section class="col">
+<p>The frame clause is also where the field disagrees most, and the disagreement is informative. On a single robot with a continuous head, joints can match or beat the end effector: Pixel and SHAPE both report it.<sup class="c"><a href="#r-pixel">7</a>,<a href="#r-shape">12</a></sup> The end effector wins when the body changes, as in SHAPE's human-to-robot transfer and ZETA's zero-shot study,<sup class="c"><a href="#r-zeta">13</a></sup> and in our autoregressive token policy, where every token is a promise the next one must keep. A shared frame is a requirement for sharing, not a universal optimum.</p>
+<p>From here, a good action token has to say four things.</p>
+<ul>
+  <li><b>Where:</b> a task frame shared across bodies, chosen with care. Pixel finds that three end-effector parameterisations of the same data give 82%, 67% and 26%.<sup class="c"><a href="#r-pixel">7</a></sup></li>
+  <li><b>How hard:</b> an explicit, sparse force or impedance channel in physical units. No tokenizer has one yet.</li>
+  <li><b>When:</b> causal or coarse-to-fine order, so a policy can stop early and re-plan.</li>
+  <li><b>For whom:</b> body-specific detail moves into small per-robot decoders and calibrators. CIALLO calibrates a new robot from a single recording of at most ten seconds.<sup class="c"><a href="#r-ciallo">8</a></sup></li>
+</ul>
+<p>The big systems of the season already keep discrete tokens only for pretraining, then hand over to continuous experts.<sup class="c"><a href="#r-mr0">9</a></sup> For discrete action tokens to stay, they will have to carry meaning that a continuous head cannot recover on its own.</p>
+</section>
+
+<div class="col lessons">
+  <h4>What we learned the hard way</h4>
+  <ul>
+    <li><b>Measure the policy before engineering the codec.</b> We began with a learned, morphology-aware graph tokenizer and over a thousand GPU-hours of training. A covering code with no weights beat it.</li>
+    <li><b>Count meanings, not tokens.</b> Our first cross-embodiment win was a joint vocabulary that covered new arms for a few percent more tokens. Probes and replays showed that the meaning had not transferred.</li>
+    <li><b>A pose log is not an action log.</b> Replays on other arms looked right in free space and mostly failed at the drawers, because impedance control turns the commanded-minus-reached gap into force.</li>
+    <li><b>The next gains are at contact.</b> Our best policy fails where the hand meets the object, which is exactly what today's tokens describe least.</li>
+  </ul>
 </div>
 
-<!-- ====================================================================== -->
-<!-- CHAPTER II · COVERAGE FAN & PHYSICAL FAILURE ANATOMY                   -->
-<!-- ====================================================================== -->
-<section class="chapter-head" id="ch-contact">
-  <div class="chapter-kicker">Chapter II · Coverage &amp; Failure Diagnosis</div>
-  <h2>Validation loss misses trajectory diversity and <em>physical contact</em></h2>
+<section id="methods" class="col">
+<h2><span class="k">Notes</span>Setup and references</h2>
+<p class="small">All policy numbers come from one Qwen3-VL-2B autoregressive policy recipe (praxis, 30k steps, global batch 16, seed 42) evaluated on the LIBERO development half, episodes 0–24 of each task. The test half was never run. Covering vocabularies were fitted on our own data; no external codec weights were used. Open-loop replays use robosuite 1.5 arm models with the Panda gripper on every arm. Where we cite others, the numbers are theirs.</p>
+<ol class="refs">
+  <li id="r-ac2">ActionCodec2: a streaming action tokenizer. arXiv:2611.15490.</li>
+  <li id="r-bicat">BiCAT: bimanual coordination action tokenization. arXiv:2611.23499.</li>
+  <li id="r-morpher">RoboMorpher: scaling robot morphology representations for cross-embodiment action prediction. arXiv:2611.24816.</li>
+  <li id="r-social">Social Humanoid: socially responsive human–humanoid interaction. arXiv:2611.08407.</li>
+  <li id="r-robothink">RoboThink. arXiv:2611.30111.</li>
+  <li id="r-amp1">AMP1: on agentic manipulation policies. arXiv:2611.09892.</li>
+  <li id="r-pixel">Pixel: a co-designed full-stack robot system for learning general-purpose mobile manipulation. arXiv:2611.03648.</li>
+  <li id="r-ciallo">CIALLO: learning shared intent representations for cross-embodiment manipulation. arXiv:2611.13732.</li>
+  <li id="r-mr0">Meituan-Robotics-0. arXiv:2611.08577.</li>
+  <li id="r-impclone">Impedance Cloning: learning equilibrium point parameters for contact-rich manipulation. arXiv:2609.30842.</li>
+  <li id="r-cff">Guda, Colomé, Torras. Compliance for Free: learning identifiable impedance via bilateral teleoperation. arXiv:2609.19976.</li>
+  <li id="r-shape">SHAPE: discrete supervision and parallel continuous streams for learning dexterous manipulation from egocentric human data. arXiv:2611.24585.</li>
+  <li id="r-zeta">ZETA: a controlled study of zero-shot cross-embodiment VLA transfer for tabletop manipulation. arXiv:2609.02546.</li>
+  <li id="r-nat">Jawaid, Swerdlow, Xiang. NAT: scaling causal neural action tokenizers across embodiments. arXiv:2611.28873.</li>
+  <li id="r-carryq">CarryQ: temporal error compensation for robot action tokenization. arXiv:2611.35389.</li>
+  <li id="r-gauge">Malladi, Sangwan, Gupta, Rahman. The robot is not its description: GaugeBench. arXiv:2610.07597.</li>
+  <li id="r-ae">Yang, He, Guan, Liu. Beyond reconstruction error: analytical and data-driven action tokenization for autoregressive VLAs. arXiv:2609.25820.</li>
+  <li id="r-mpq">Li, Blank, Mattes, Vanjani, Lioutikov. What does a skill vocabulary cost? arXiv:2611.32858.</li>
+  <li id="r-dvc">Yi et al. When do discrete actions make good continuous controllers? arXiv:2610.20429.</li>
+  <li id="r-csdw">Li et al. Beyond state-as-action: exploiting command-state discrepancy for robot imitation learning. arXiv:2609.33145.</li>
+  <li id="r-oat">Liu et al. Ordered action tokens for visuomotor policy learning (OAT). arXiv:2607.21670.</li>
+  <li id="r-fast">Pertsch et al. FAST: efficient action tokenization for vision-language-action models. arXiv:2501.09747.</li>
+</ol>
 </section>
-
-<section class="prose-band">
-  <p>Training six tokenizers on the same <code>Qwen3-VL-2B</code> backbone reveals a striking disconnect between training curves and real execution. Following recent findings on policy post-training dynamics,<sup class="fn">2</sup> we observe that validation cross-entropy begins rising midway through training even as closed-loop performance keeps improving. This happens because cross-entropy penalizes multimodal uncertainty harshly, whereas maintaining an exponential moving average of model weights preserves diverse valid trajectories—lifting stochastic <code>pass@4</code> coverage to <strong>93%</strong> compared with <strong>84%</strong> for raw weights. Tracing 200 live rollouts explains why capable policies still miss tasks: <strong>72%</strong> of failures happen directly inside physical contact, where the gripper either presses against an object without moving or slips repeatedly during grasp.</p>
-
-  <p>We think this yields a clear diagnostic takeaway: selecting checkpoints by validation loss hides both multimodal diversity and physical contact failure, so tracking stochastic <code>pass@k</code> alongside contact-level rollout traces gives a far truer signal of policy readiness.</p>
-</section>
-
-<!-- FILM 02: 3D ARTICULATED GRIPPER & COVERAGE FAN -->
-<div class="film-wrap">
-  <figure class="film-card" style="margin:0;">
-    <div class="film-viewport" id="vp-coverage">
-      <div class="film-badge"><span class="pulse"></span><span>Film II · <em>EMA Diversity &amp; Contact Failure Regimes</em></span></div>
-      <div class="film-orbit-hint">3-beat director camera · Drag to orbit</div>
-      <div class="film-subtitle" id="sub-coverage">EMA weights preserve diverse approach arcs (93% pass@4) while 72% of missed rollouts occur inside physical contact stalls and grasp slips.</div>
-    </div>
-    <div class="film-bar">
-      <div class="ctrl-row" id="f2-beats">
-        <button type="button" class="fbtn on" data-f2="auto">▶ 3-Beat Director Cut</button>
-        <button type="button" class="fbtn" data-f2="fan">EMA Diversity Fan</button>
-        <button type="button" class="fbtn amber" data-f2="stall">Contact Stall</button>
-        <button type="button" class="fbtn amber" data-f2="slip">Grasp Slip</button>
-      </div>
-      <span class="fslider-lbl">Same-backbone LIBERO leaderboard shown in upper-right card</span>
-    </div>
-  </figure>
-  <p class="film-caption"><strong>Film II · What validation loss misses on the tabletop (Exp 2).</strong> A 3D parallel-jaw wrist illustrates the multimodal coverage gap and the two physical contact regimes that account for most rollout failures.</p>
+</main>
 </div>
-
-<div class="drawer-wrap">
-  <details class="appendix">
-    <summary>Appendix Table II · Same-Backbone 6-Arm LIBERO Dev-Half Leaderboard (eval_idx &lt; 25)</summary>
-    <div class="appendix-body">
-      <div class="tbl-wrap">
-        <table>
-          <thead>
-            <tr><th>Tokenizer Arm</th><th>Control Track</th><th class="n">Tok/win</th><th class="n">Spatial</th><th class="n">Object</th><th class="n">Goal</th><th class="n">LIBERO-10</th><th class="n">Mean</th></tr>
-          </thead>
-          <tbody id="tbl-libero-body"></tbody>
-        </table>
-      </div>
-    </div>
-  </details>
-</div>
-
-<!-- ====================================================================== -->
-<!-- CHAPTER III · 3D CROSS-EMBODIMENT MANIFOLD MORPH                       -->
-<!-- ====================================================================== -->
-<section class="chapter-head" id="ch-manifold">
-  <div class="chapter-kicker">Chapter III · Cross-Embodiment Semantics</div>
-  <h2>Low compression overhead on a new robot hides <em>separate joint dialects</em></h2>
-</section>
-
-<section class="prose-band">
-  <p>For one frontier LLM agent to direct different robots smoothly, the action layer needs shared physical meaning rather than just shared token IDs. Fitting a joint-space covering vocabulary across thirteen arms compresses unseen robots with minimal extra bitrate, which makes joint tokenization appear universal at first glance. Inspecting 900 paired trajectories across five arms explains why this transfer breaks down in practice: because every arm has its own link lengths and joint axes, the exact same 3D reach maps into completely different joint-angle tokens, locking each robot into its own cluster with <strong>66%</strong> robot-ID purity. Moving those exact motions into canonical task space dissolves the five dialects down to the <strong>22%</strong> random-mixing floor and lifts cross-arm 3D motion alignment nearly threefold.</p>
-
-  <p>We think this geometric split explains why recent cross-embodiment systems such as <code>RoboMorpher</code><sup class="fn">12</sup> and <code>CIALLO</code><sup class="fn">14</sup> supervise 3D link geometry directly or fit fast per-robot calibrators.<sup class="fn">13,15,16,17,18,19,20</sup> The practical takeaway is that bitrate alone never certifies cross-robot transfer; shared semantics require grounding action tokens in a canonical 3D frame.</p>
-</section>
-
-<!-- FILM 03: 900-SPHERE 3D MANIFOLD FLY-THROUGH & SPRING MORPH -->
-<div class="film-wrap">
-  <figure class="film-card" style="margin:0;">
-    <div class="film-viewport" id="vp-manifold">
-      <div class="film-badge"><span class="pulse"></span><span>Film III · <em>Joint Dialects Collapsing Into Task Space</em></span></div>
-      <div class="film-orbit-hint">Drag to fly through 3D manifold</div>
-      <div class="film-subtitle" id="sub-manifold">Joint-slot tokens lock five robots into separate constellations (66% purity); morphing to Task-Space C1 merges them into one physical world.</div>
-    </div>
-    <div class="film-bar">
-      <div class="ctrl-row">
-        <button type="button" class="fbtn on" id="m-joint">Joint-Slot Islands</button>
-        <button type="button" class="fbtn amber" id="m-c1">Morph → Task-Space C1</button>
-        <button type="button" class="fbtn" id="m-color">Color: Robot Arm</button>
-        <button type="button" class="fbtn on" id="m-auto">❚❚ Auto-Morph</button>
-      </div>
-      <div class="fslider-wrap">
-        <span class="fslider-lbl">Space Morph</span>
-        <input type="range" id="m-slider" class="frange amber" min="0" max="100" value="0" aria-label="Morph 3D manifold">
-        <span class="fslider-val amber" id="m-val">Joint 100%</span>
-      </div>
-    </div>
-  </figure>
-  <p class="film-caption"><strong>Film III · Why shared token syntax differs from shared physical semantics (Exp 3 &amp; Exp 9A).</strong> Five robot plinths surround 900 real paired trajectories morphing smoothly between joint syntax and canonical task space.</p>
-</div>
-
-<!-- ====================================================================== -->
-<!-- CHAPTER IV · THE 0.29 MM CONTACT-FORCE PARADOX (3D STUDIO CROWN JEWEL) -->
-<!-- ====================================================================== -->
-<section class="chapter-head" id="ch-force">
-  <div class="chapter-kicker">Chapter IV · Impedance Contact Physics</div>
-  <h2>Replaying achieved poses erases contact force <em>in impedance control</em></h2>
-</section>
-
-<section class="prose-band">
-  <p>The physical contact stalls seen in Chapter II trace back to a fundamental property of compliant robot controllers.<sup class="fn">21,22</sup> Under impedance control, a robot generates pushing or pulling force purely from the virtual spring deflection between its commanded target and its measured pose (<code>p_cmd − p_meas</code>). When we tokenize and replay achieved poses from a demonstration, the gripper follows the recorded path within a remarkable <strong>0.29 mm</strong> error—yet because the command now sits right on top of the measured pose, the virtual spring stays completely flat and the drawer remains locked shut. Separating kinematic motion from a sparse deadband-gated Newton force channel (<code>C1F+D3F</code>) resolves this cleanly. Firing on just <strong>31%</strong> of frames while scaling automatically by each robot's stiffness <code>K_p</code>, this sparse channel reaches <strong>82%</strong> cross-arm drawer rescue and outperforms a dense force stream, because deadband gating keeps free-space motion crisp while delivering exact force during contact.</p>
-
-  <p>Our takeaway for cross-embodiment robotics is direct: pose-only action tokens discard the physics of forceful interaction, whereas a sparse Newton channel lets an upper-level planner command contact tasks reliably across robots with completely different stiffness gains.</p>
-</section>
-
-<!-- FILM 04: 3D FOUR-ARM STUDIO CABINET & HELICAL IMPEDANCE SPRINGS -->
-<div class="film-wrap">
-  <figure class="film-card" style="margin:0;">
-    <div class="film-viewport" id="vp-force">
-      <div class="film-badge"><span class="pulse amber"></span><span>Film IV · <em>Why Virtual Spring Deflection Controls Contact</em></span></div>
-      <div class="film-orbit-hint">Drag to inspect 3D springs · Vary K_p</div>
-      <div class="film-subtitle" id="sub-force">Sparse amber Newton pulses fire on 31% of frames—scaling 3D spring stretch inversely with stiffness K_p so all four drawers open smoothly.</div>
-    </div>
-    <div class="film-bar">
-      <div class="ctrl-row" id="f4-modes">
-        <button type="button" class="fbtn" data-f4m="director">▶ 3-Act Film</button>
-        <button type="button" class="fbtn" data-f4m="ach">ach_d3 (Pose Only)</button>
-        <button type="button" class="fbtn" data-f4m="raw">Raw OSC</button>
-        <button type="button" class="fbtn amber on" data-f4m="c1f">C1F+D3F (Sparse Force)</button>
-      </div>
-      <div class="fslider-wrap">
-        <span class="fslider-lbl">Target Stiffness K_p</span>
-        <input type="range" id="f4-kp" class="frange amber" min="50" max="200" step="10" value="100" aria-label="Target controller stiffness">
-        <span class="fslider-val amber" id="f4-kp-val">1.0× (150)</span>
-      </div>
-    </div>
-  </figure>
-  <p class="film-caption"><strong>Film IV · How sparse Newton pulses preserve contact force across stiffnesses (Exp 4 &amp; Exp 7).</strong> Watch the 3D helical springs connecting each gripper to its target ring, paired with the empirical sparsity Pareto frontier on the right.</p>
-</div>
-
-<div class="drawer-wrap">
-  <details class="appendix">
-    <summary>Appendix Table III · Full 1,680-Episode Exp 4B Multi-Arm Matrix</summary>
-    <div class="appendix-body">
-      <div class="tbl-wrap">
-        <table>
-          <thead>
-            <tr><th>Task</th><th>Arm</th><th class="n">Raw</th><th class="n">Kp×1.5</th><th class="n">Kp×0.5</th><th class="n">ach_d3</th><th class="n">Grip-C1F</th><th class="n">Deadband C1F</th><th class="n">achF</th></tr>
-          </thead>
-          <tbody id="tbl-exp4-body"></tbody>
-        </table>
-      </div>
-    </div>
-  </details>
-</div>
-
-<!-- ====================================================================== -->
-<!-- CHAPTER V · CLOSED-LOOP LAW & 4-TIER 3D GLASS STACK                    -->
-<!-- ====================================================================== -->
-<section class="chapter-head" id="ch-loop">
-  <div class="chapter-kicker">Chapter V · Local Reflexes Beneath LLM Agents</div>
-  <h2>Separating free-space drift from contact force lets the action layer <em>self-correct</em></h2>
-</section>
-
-<section class="prose-band">
-  <p>The same spring-deflection physics from Chapter IV also explains how an action layer should adapt online when unexpected execution drift appears. In free space, a steady gap between commanded motion and achieved motion reveals true kinematic drift. Once the gripper touches an object, however, that same gap reflects intentional contact force. Updating a drift estimator blindly mixes the two signals and creates drag during grasping. By gating residual updates strictly to free space—freezing estimation across <strong>75%</strong> of contact chunks—a frozen policy under unknown lateral drift climbs from <strong>32%</strong> open-loop success to <strong>57%</strong> at zero extra reasoning tokens.</p>
-
-  <p>We think this clarifies the natural division of labor in the era of frontier LLM agents. Models such as Opus-class planners<sup class="fn">5,24</sup> handle high-level reasoning and episodic reflection cleanly at low frequency, while the action stack beneath them—combining causal discrete bridges,<sup class="fn">4,11</sup> smooth continuous motion experts like <code>MR0</code><sup class="fn">3</sup> and <code>SANA-Robot</code>,<sup class="fn">23</sup> and high-frequency force-and-drift reflexes—absorbs timing, geometry, contact force, and minor bias locally. The takeaway for system designers is clear: a physically grounded action layer shields the top-level LLM agent from noisy low-level physics and escalates upward only when genuine semantic replanning is needed.</p>
-</section>
-
-<!-- FILM 05: 3D DRIFT WIND-TUNNEL TABLETOP & 4-TIER LEVITATING GLASS STACK -->
-<div class="film-wrap">
-  <figure class="film-card" style="margin:0;">
-    <div class="film-viewport" id="vp-loop">
-      <div class="film-badge"><span class="pulse"></span><span>Film V · <em>Free-Space Drift Reflex &amp; The LLM-to-Action Stack</em></span></div>
-      <div class="film-orbit-hint">Drag to orbit · Switch 3D scene</div>
-      <div class="film-subtitle" id="sub-loop">Under unknown lateral drift, the right arm identifies bias in free space and freezes estimation inside an emerald contact shield at zero extra reasoning tokens.</div>
-    </div>
-    <div class="film-bar">
-      <div class="ctrl-row" id="f5-scenes">
-        <button type="button" class="fbtn on" data-f5s="tabletop">3D Drift Tabletop Film</button>
-        <button type="button" class="fbtn amber" data-f5s="stack">3D LLM-to-Action Stack</button>
-      </div>
-      <span class="fslider-lbl">Free-space gating lifts drifted k=32 control from 32% to 57% at 0 extra tokens</span>
-    </div>
-  </figure>
-  <p class="film-caption"><strong>Film V · Local closed-loop adaptation beneath frontier LLM agents (Exp 5 &amp; Exp 8).</strong> Switch between the dual-arm drift simulation and the four-tier architecture connecting top-level reasoning agents to compliant physical execution.</p>
-</div>
-
-<!-- ====================================================================== -->
-<!-- EPILOGUE · THREE OPEN FRONTIERS & REFERENCES                           -->
-<!-- ====================================================================== -->
-<section class="chapter-head" id="ch-outlook">
-  <div class="chapter-kicker">Epilogue · Open Frontiers</div>
-  <h2>What the action layer still needs to serve <em>frontier LLM agents</em></h2>
-</section>
-
-<section class="prose-band">
-  <p>Looking ahead, we think three open physical problems will shape how well action layers support frontier reasoning agents. Extending canonical 3D grounding and sparse force channels to multi-fingered dexterous hands requires factored synergies so token lengths stay compact as degrees of freedom grow. Adding morphology-aware reachability critics can inform an upper-level planner before it requests poses that lie outside a specific robot's kinematic workspace. Finally, connecting the persistent episodic memory of LLM agents<sup class="fn">5,24</sup> with continual low-level motor consolidation will allow robots to turn real-world physical experience into lasting skill.</p>
-</section>
-
-<div class="drawer-wrap">
-  <details class="appendix">
-    <summary>Appendix Table IV · Late-2026 Action Representation Landscape (15 Systems) &amp; Protocol Provenance</summary>
-    <div class="appendix-body">
-      <div class="tbl-wrap">
-        <table>
-          <thead><tr><th>System</th><th>Tier</th><th>Core Mechanism</th><th>Headline Signal</th></tr></thead>
-          <tbody>
-            <tr><td><strong>ActionCodec2</strong><sup class="fn">4</sup></td><td>Tokenizer + Loop</td><td>Non-neural cover + Set-BPE + residual correction + VLM macros</td><td>8.8 tok/s across 24 robots; zero codec training</td></tr>
-            <tr><td><strong>RoboMorpher</strong><sup class="fn">12</sup></td><td>Cross-Emb. Codec</td><td>Morphology-conditioned on 40M states w/ joint + 3D link-pose loss</td><td>−17.94 pp EmbodiBench without 3D link-pose loss</td></tr>
-            <tr><td><strong>BiCAT</strong><sup class="fn">13</sup></td><td>Bimanual Codec</td><td>Cross-arm factorized parallel dual-block autoregression</td><td>+17.6 pp RoboTwin 2.0; 40.5 ms/chunk</td></tr>
-            <tr><td><strong>CIALLO</strong><sup class="fn">14</sup></td><td>Shared Intent</td><td>8-robot intent codec + 174K-param calibrator</td><td>≤10 s new-robot calibration; 76.7% vs 70.0% π<sub>0</sub></td></tr>
-            <tr><td><strong>UniLatent</strong><sup class="fn">15</sup> / <strong>BATCH</strong><sup class="fn">16</sup></td><td>Space Alignment</td><td>Latent obs alignment / human–robot cycle consistency</td><td>Up to 93% zero-shot; 27/30 real xArm → Franka</td></tr>
-            <tr><td><strong>AIRoA-0</strong><sup class="fn">17</sup> / <strong>Pixel</strong><sup class="fn">18</sup></td><td>Data &amp; Hardware</td><td>16,151 h handheld video (0 robot data) / wheeled humanoid</td><td>78% vs 27% VLAs without robot pretraining</td></tr>
-            <tr><td><strong>Social Humanoid</strong><sup class="fn">19</sup> / <strong>UIE</strong><sup class="fn">20</sup></td><td>Humanoid Body</td><td>260 h HHI VQ space (G1) / 55.6M inertial velocity encoder</td><td>0.099 m/s zero-shot velocity on real G1</td></tr>
-            <tr class="hl-amber"><td><strong>C1F+D3F &amp; CSDW</strong><sup class="fn">21</sup></td><td>Contact Physics</td><td>Task-space pose + sparse deadband Newton force channel</td><td>30.8% active → 81.7% 3-arm rescue (beats 100% dense)</td></tr>
-            <tr><td><strong>Beyond Val Loss</strong><sup class="fn">2</sup></td><td>Post-Training</td><td><code>pass@k</code> coverage vs. reliability diagnostics</td><td>EMA 30k 93.3% pass@4 vs Raw 84.0% despite rising CE</td></tr>
-            <tr class="hl"><td><strong>MR0</strong><sup class="fn">3</sup> / <strong>SANA-Robot</strong><sup class="fn">23</sup></td><td>Hierarchical VLA</td><td>Discrete pretrain → flow-matching + CFG-DAgger / 30 Hz WAM</td><td>MR0 93.6% RoboTwin 2.0; SANA 115 ms on RTX 5090</td></tr>
-            <tr class="hl"><td><strong>RoboThink</strong><sup class="fn">5</sup> / <strong>AMP1</strong><sup class="fn">24</sup></td><td>Agentic Loop</td><td>Sparse <code>[INST]</code>/<code>[FB]</code> DAgger / zero-training episodic memory</td><td>Drift 0.09→0.87 (8k tok); AMP1 85.6% &amp; 4.6× fewer fails</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <p style="margin-top:14px;font-size:13.5px;color:var(--ink-3);"><strong>Protocol hygiene:</strong> All LIBERO evaluations read strictly from the development split (<code>eval_idx &lt; 25</code>; sealed test half <code>25–49</code> untouched). Covering vocabularies are fitted from scratch on public RoboCOIN and LIBERO training data without loading external codec weights. All six 3D interactive films render directly from verified experimental JSONs.</p>
-    </div>
-  </details>
-</div>
-
-<section class="notes-band" id="notes">
-  <h3>References</h3>
-  <ol class="ref-list" id="notes-list"></ol>
-  <div class="cite-box">
-    <button type="button" class="copy-btn" id="copy-bib">Copy BibTeX</button>
-    <pre id="bib-text" style="margin:0;">@misc{beyond_compression_action_tokenization_2026,
-  title  = {Beyond Compression: The Physics of Action Tokenization},
-  year   = {2026},
-  month  = {November},
-  url    = {https://lixuan27.github.io/action-tokenization/}
-}</pre>
-  </div>
-</section>
-
-<footer class="site-foot">
-  <div class="site-foot-inner">
-    <div><strong>Beyond Compression: The Physics of Action Tokenization</strong> · Nov 2026</div>
-    <div>Six real-time 3D WebGL architectural studies powered by verified empirical data.</div>
-  </div>
-</footer>
-
-<!-- FOOTNOTE DEFINITIONS (1..24) -->
-<aside class="fnote" data-n="1">Karl Pertsch et al. <a href="https://arxiv.org/abs/2501.09747">FAST: Efficient Action Tokenization for Vision-Language-Action Models</a>. 2025.</aside>
-<aside class="fnote" data-n="2">Yuejiang Sun, Shuran Song, et al. <a href="https://arxiv.org/abs/2611.01565">Beyond Validation Loss: Understanding the Pretraining-to-Posttraining Dynamics of Action Policies</a>. arXiv:2611.01565, Nov 2026.</aside>
-<aside class="fnote" data-n="3">Meituan Robotics Team. <a href="https://arxiv.org/abs/2611.08577">Meituan-Robotics-0: Scaling VLA Foundation Models via Discrete-to-Continuous Pretraining and Event-Driven Closed-Loop Execution</a>. arXiv:2611.08577, Nov 2026.</aside>
-<aside class="fnote" data-n="4">Zibin Dong et al. <a href="https://arxiv.org/abs/2611.15490">ActionCodec2: Non-Neural Streaming Action Tokenization with Residual Error Correction and VLM Macro Actions</a>. arXiv:2611.15490, Nov 2026.</aside>
-<aside class="fnote" data-n="5">Yilun Du et al. <a href="https://arxiv.org/abs/2611.30111">RoboThink: Sparse Agentic Intervention and Online Feedback Adaptation for VLA Policies</a>. arXiv:2611.30111, Nov 2026.</aside>
-<aside class="fnote" data-n="6">HoloBrain-0 Team. <a href="https://arxiv.org/abs/2602.12062">HoloBrain-0: Technical Report</a>. arXiv:2602.12062, Feb 2026.</aside>
-<aside class="fnote" data-n="7">ActionPiece Authors. <a href="https://arxiv.org/abs/2609.18487">ActionPiece: Contextually Tokenizing Action Sequences for VLA Models</a>. arXiv:2609.18487, Sep 2026.</aside>
-<aside class="fnote" data-n="8">ProAct Authors. <a href="https://arxiv.org/abs/2610.09170">ProAct: Progressive Action Tokenization with Coarse-to-Fine Ordering</a>. arXiv:2610.09170, Oct 2026.</aside>
-<aside class="fnote" data-n="9">CAP Authors. <a href="https://arxiv.org/abs/2610.09178">CAP: Context-Aware Action Perturbation Analysis for Discrete VLAs</a>. arXiv:2610.09178, Oct 2026.</aside>
-<aside class="fnote" data-n="10">CATok Authors. <a href="https://arxiv.org/abs/2609.35469">CATok: Causal Action Tokenization and Positional Entropy</a>. arXiv:2609.35469, Sep 2026.</aside>
-<aside class="fnote" data-n="11">Athanasios Mete et al. <a href="https://arxiv.org/abs/2407.15840">QueST: Self-Supervised Skill Abstractions for Learning Continuous Control</a> (NeurIPS 2024) &amp; Ordered Action Tokenization (OAT, nested coarse-to-fine discrete codes, 2026).</aside>
-<aside class="fnote" data-n="12">RoboMorpher Authors. <a href="https://arxiv.org/abs/2611.24816">RoboMorpher: Morphology-Conditioned Action Tokenization Pretrained on 40M Morphology-State Pairs</a>. arXiv:2611.24816, Nov 2026.</aside>
-<aside class="fnote" data-n="13">BiCAT Authors. <a href="https://arxiv.org/abs/2611.23499">BiCAT: Bimanual Cooperative Action Tokenizer with Parallel Dual-Block Autoregression</a>. arXiv:2611.23499, Nov 2026.</aside>
-<aside class="fnote" data-n="14">CIALLO Authors. <a href="https://arxiv.org/abs/2611.13732">CIALLO: Cross-Embodiment Shared-Intent Action Codec with 10-Second Calibration</a>. arXiv:2611.13732, Nov 2026.</aside>
-<aside class="fnote" data-n="15">UniLatent Authors. <a href="https://arxiv.org/abs/2611.10061">UniLatent: Cross-Embodiment Transfer via Latent Observation Alignment</a>. arXiv:2611.10061, Nov 2026.</aside>
-<aside class="fnote" data-n="16">Shuran Song et al. <a href="https://arxiv.org/abs/2611.10148">BATCH: Self-Supervised Human-to-Robot Action Cycle Alignment</a>. arXiv:2611.10148, Nov 2026.</aside>
-<aside class="fnote" data-n="17">AIRoA-0 Team. <a href="https://arxiv.org/abs/2611.03815">AIRoA-0: Zero-Robot-Data Handheld Pretraining for Cross-Embodiment Manipulation</a>. arXiv:2611.03815, Nov 2026.</aside>
-<aside class="fnote" data-n="18">Ruslan Salakhutdinov, Deepak Pathak, et al. <a href="https://arxiv.org/abs/2611.03648">Pixel: Human-Aligned Wheeled Humanoid Co-Design for Scalable Manipulation</a>. arXiv:2611.03648, Nov 2026.</aside>
-<aside class="fnote" data-n="19">Jitendra Malik, Trevor Darrell, Angjoo Kanazawa, et al. <a href="https://arxiv.org/abs/2611.08407">Social Humanoid: Learning Interactive Whole-Body Motion Spaces for Humanoids</a>. arXiv:2611.08407, Nov 2026.</aside>
-<aside class="fnote" data-n="20">Guanya Shi et al. <a href="https://arxiv.org/abs/2611.10137">Unified Inertial Encoder: Cross-Embodiment Proprioceptive State Estimation</a>. arXiv:2611.10137, Nov 2026.</aside>
-<aside class="fnote" data-n="21">CSDW Authors. <a href="https://arxiv.org/abs/2609.33145">Command-State Discrepancy Weighting for Contact-Rich Manipulation</a>. arXiv:2609.33145, Sep 2026.</aside>
-<aside class="fnote" data-n="22">Compliance for Free Authors. <a href="https://arxiv.org/abs/2609.19976">Compliance for Free: Recovering Impedance Intent from Kinematic Demonstrations</a>. arXiv:2609.19976, Sep 2026.</aside>
-<aside class="fnote" data-n="23">Zhijian Liu et al. <a href="https://arxiv.org/abs/2611.28943">SANA-Robot: Constant-Cost Hybrid Memory World-Action Models at 30 Hz</a>. arXiv:2611.28943, Nov 2026.</aside>
-<aside class="fnote" data-n="24">AMP1 Authors. <a href="https://arxiv.org/abs/2611.09892">On Agentic Manipulation Policies (AMP1): Zero-Demonstration Control with Persistent Cross-Embodiment Memory</a>. arXiv:2611.09892, Nov 2026.</aside>
-
-<script src="vendor/three.min.js"></script>
-<script src="data.js"></script>
-<script src="charts.js"></script>
+<footer>What Should an Action Token Mean? · December 2026 · <a href="v1/">earlier version</a></footer>
+<script src="data/data.js"></script>
+<script src="js/core.js"></script>
+<script src="js/figs_core.js"></script>
+<script src="js/figs_force.js"></script>
+<script src="js/figs_v2.js"></script>
 </body>
 </html>
