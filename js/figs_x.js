@@ -168,3 +168,67 @@ fig('fig-entropy', (root, stage) => {
   stage.addEventListener('mouseleave', () => { tip.hide(); });
   S.onResize = draw; draw(); onView(stage, () => tween(1200, t => { T = t; draw(); }));
 });
+
+// ---------- E1: the Franka-trained cover_eef policy, closed loop on other arms (development half) ----------
+fig('fig-crossarm', (root, stage) => {
+  const X = D.e1; if (!X) return;
+  const ctl = root.querySelector('.ctrl');
+  const SU = [['libero_spatial', 'Spatial'], ['libero_object', 'Object'], ['libero_goal', 'Goal'], ['libero_10', 'Long']];
+  const ARMS = [['Franka', C.ink], ['UR5e', C.arms[0]], ['IIWA', C.arms[1]], ['Kinova3', C.arms[3]]];
+  const wil = (k, n) => { if (!n) return null; const z = 1.959964, p = k / n, d = 1 + z * z / n, c = p + z * z / (2 * n), h = z * Math.sqrt((p * (1 - p) + z * z / (4 * n)) / n); return [(c - h) / d, (c + h) / d]; };
+  const cell = (arm, s) => {
+    if (arm === 'Franka') { const f = (X.franka_reference.suites || {})[s]; if (!f || f.success_rate == null) return null; const k = Math.round(f.success_rate * f.n); return {k, n: f.n, sr: k / f.n, ci: wil(k, f.n), tasks: f.tasks}; }
+    const a = X.arms[arm], v = a && a.suites[s]; return v && v.status === 'done' ? {k: v.successes, n: v.n, sr: v.success_rate, ci: v.wilson95, tasks: v.tasks} : null; };
+  const pooled = arm => { const cs = SU.map(([s]) => cell(arm, s)); if (cs.some(c => !c)) return null; const k = cs.reduce((a, c) => a + c.k, 0), n = cs.reduce((a, c) => a + c.n, 0); return {k, n, sr: k / n, ci: wil(k, n)}; };
+  const pct = v => Math.round(v * 100) + '%';
+  let mode = 'suite', T = 0, hov = null, marks = [];
+  seg(ctl, [['suite', 'By suite'], ['task', 'By task']], 'suite', k => { mode = k; hov = null; tip.hide(); draw(); });
+  const S = canvasIn(stage, 2.15, 340), ctx = S.ctx, tip = tipFor(stage);
+  function legend(x0, y0){
+    ARMS.forEach(([a, col], i) => { const y = y0 + i * 40, p = pooled(a);
+      ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x0 + 5, y - 4, 5, 0, 7); ctx.fill();
+      txt(ctx, a + (a === 'Franka' ? ' (trained on)' : ''), x0 + 16, y, {size: 12, color: C.ink, w: 600});
+      txt(ctx, p ? `all four suites ${pct(p.sr)}` : (X.arms[a] && X.arms[a].exists ? 'running' : 'not run'), x0 + 16, y + 15, {size: 11, color: p ? C.ink2 : C.faint}); });
+  }
+  function bySuite(){
+    const W = S.w, H = S.h, e = ease(T), p = {l: 48, r: W - 170, t: 16, b: H - 40}, sy = lin(0, 1, p.b, p.t);
+    const groups = SU.concat([['all', 'All four']]), gw = (p.r - p.l) / groups.length;
+    [0, 0.25, 0.5, 0.75, 1].forEach(v => { ctx.strokeStyle = C.line; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(p.l, sy(v)); ctx.lineTo(p.r, sy(v)); ctx.stroke(); txt(ctx, pct(v), p.l - 8, sy(v) + 4, {align: 'right', size: 10.5, color: C.faint}); });
+    ctx.save(); ctx.translate(12, (p.t + p.b) / 2); ctx.rotate(-Math.PI / 2); txt(ctx, 'success rate', 0, 0, {align: 'center', size: 11.5, color: C.muted}); ctx.restore();
+    marks = [];
+    groups.forEach(([s, lab], gi) => { const cx = p.l + gw * (gi + 0.5);
+      if (gi === groups.length - 1) { ctx.strokeStyle = C.line; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(p.l + gw * gi, p.t); ctx.lineTo(p.l + gw * gi, p.b); ctx.stroke(); ctx.setLineDash([]); }
+      txt(ctx, lab, cx, p.b + 20, {align: 'center', size: 12, color: C.ink2, w: gi === groups.length - 1 ? 600 : 400});
+      ARMS.forEach(([a, col], ai) => { const x = cx + (ai - 1.5) * Math.min(18, gw / 5), c = s === 'all' ? pooled(a) : cell(a, s);
+        if (!c) { ctx.strokeStyle = C.faint; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(x, p.b - 6, 3.5, 0, 7); ctx.stroke(); marks.push({x, y: p.b - 6, a, s: lab, c: null}); return; }
+        const y = sy(c.sr * e);
+        if (c.ci) { ctx.strokeStyle = hexA(col, 0.55); ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, sy(c.ci[0] * e)); ctx.lineTo(x, sy(c.ci[1] * e)); ctx.stroke(); }
+        ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, hov && hov.a === a && hov.s === lab ? 6.5 : 5, 0, 7); ctx.fill();
+        marks.push({x, y, a, s: lab, c}); }); });
+    legend(W - 150, p.t + 18);
+  }
+  function byTask(){
+    const W = S.w, H = S.h, e = ease(T), p = {l: 70, r: W - 8, t: 26, b: H - 40}, gap = 10, nt = 10;
+    const cw = (p.r - p.l - gap * 3) / (SU.length * nt), rh = (p.b - p.t) / ARMS.length;
+    marks = [];
+    SU.forEach(([s, lab], si) => { const x0 = p.l + si * (nt * cw + gap); txt(ctx, lab, x0 + nt * cw / 2, p.t - 10, {align: 'center', size: 11.5, color: C.ink2, w: 600});
+      ARMS.forEach(([a, col], ai) => { const c = cell(a, s), y = p.t + ai * rh;
+        if (si === 0) txt(ctx, a, p.l - 8, y + rh / 2 + 4, {align: 'right', size: 11.5, color: C.ink, w: ai ? 400 : 600});
+        for (let t = 0; t < nt; t++) { const x = x0 + t * cw, v = c && c.tasks && c.tasks[String(t)];
+          if (!v) { ctx.fillStyle = C.wash; ctx.fillRect(x + 1, y + 1, cw - 2, rh - 2); marks.push({x: x + cw / 2, y: y + rh / 2, a, s: `${lab} task ${t + 1}`, c: null, box: [x, y, cw, rh]}); continue; }
+          ctx.fillStyle = hexA(C.task, 0.08 + 0.92 * v.success_rate * e); ctx.fillRect(x + 1, y + 1, cw - 2, rh - 2);
+          if (cw >= 22) txt(ctx, String(Math.round(v.success_rate * 100)), x + cw / 2, y + rh / 2 + 4, {align: 'center', size: 10, color: v.success_rate > 0.55 ? '#fff' : C.ink2});
+          const k = v.successes != null ? v.successes : Math.round(v.success_rate * v.n);
+          marks.push({x: x + cw / 2, y: y + rh / 2, a, s: `${lab} task ${t + 1}`, c: {k, n: v.n, sr: v.success_rate, ci: wil(k, v.n)}, box: [x, y, cw, rh]}); } }); });
+    txt(ctx, 'Cell: success rate (%) over 25 development episodes of one task. Blank: not run yet.', p.l, p.b + 22, {size: 11, color: C.faint});
+  }
+  function draw(){ ctx.clearRect(0, 0, S.w, S.h); mode === 'suite' ? bySuite() : byTask(); }
+  S.cv.addEventListener('mousemove', ev => { const r = S.cv.getBoundingClientRect(), mx = ev.clientX - r.left, my = ev.clientY - r.top;
+    let best = null, bd = 1e9; marks.forEach(m => { const d = m.box ? (mx >= m.box[0] && mx < m.box[0] + m.box[2] && my >= m.box[1] && my < m.box[1] + m.box[3] ? 0 : 1e9) : Math.hypot(mx - m.x, my - m.y); if (d < bd) { bd = d; best = m; } });
+    if (!best || bd > 14) { if (hov) { hov = null; tip.hide(); draw(); } return; }
+    hov = best; draw();
+    tip.show(best.x + 12, best.y - 10, best.c ? `<b>${best.a}</b> · ${best.s}<br>${best.c.k}/${best.c.n} = ${pct(best.c.sr)}` + (best.c.ci ? `<br>95% CI ${pct(best.c.ci[0])}–${pct(best.c.ci[1])}` : '') : `<b>${best.a}</b> · ${best.s}<br>not finished`); });
+  S.cv.addEventListener('mouseleave', () => { hov = null; tip.hide(); draw(); });
+  S.onResize = draw; draw();
+  onView(stage, () => tween(900, t => { T = t; draw(); }));
+});
