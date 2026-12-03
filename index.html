@@ -7,7 +7,7 @@
 <meta name="description" content="Compressing robot actions into tokens is easy now. What the tokens refer to — which frame, how much force, in what order — decides whether a policy works, and whether it works on another robot.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261203f">
+<link rel="stylesheet" href="style.css?v=20261204a">
 </head>
 <body>
 <header class="top"><div class="in">
@@ -46,7 +46,7 @@
   <ol>
     <li><b>Stop ranking tokenizers by reconstruction.</b> A covering code with no weights already bounds every error by construction, and with the policy held fixed, the most faithful code made the worst policy. Three independent studies this autumn found the same. <span class="ev">policy, one seed · <a href="#compression">§1</a></span></li>
     <li><b>A tolerance means nothing without its frame.</b> A milliradian of joint slack moves the fingertip by about a millimetre, so a joint code that sounds tight lets the hand wander by centimetres, and five arms spell the same reach in joint space with almost no tokens in common. The same code in the same policy reached 74% on end-effector poses and 19% on joints; a run at matched fingertip tolerance is under way to separate frame from tolerance. <span class="ev">measured; policy gap confounded · <a href="#frame">§2</a>, <a href="#dialects">§4</a></span></li>
-    <li><b>Tokenize what the controller acts on, not what was typed into it.</b> LIBERO's commands ask for about four times the motion the hand delivers, so a code over commands pays for a path no hand takes. Coding the controller's targets instead halves the bits at the same replay success. <span class="ev">open-loop replay · <a href="#units">§3</a>, <a href="#design">§8</a></span></li>
+    <li><b>Tokenize what the controller acts on, not what was typed into it.</b> LIBERO's commands ask for about four times the motion the hand delivers, so a code over commands pays for a path no hand takes. Coding the controller's targets instead halves the bits at the same replay success. In a policy it halved the tokens per chunk and scored 78% against 74% across the four suites. That gain falls short of the ten-point bar we set in advance and is not separable from task-to-task noise, and the long tasks got worse: the contract buys cheaper tokens, not yet a better policy. <span class="ev">open-loop replay; policy, one seed · <a href="#units">§3</a>, <a href="#design">§8</a></span></li>
     <li><b>Pose-only tokens drop force.</b> Under impedance control the push lives in the gap between target and hand; replaying where the hand went leaves drawers shut. None of the tokenizers we read carries a force or contact channel. <span class="ev">replay on four arms · <a href="#force">§5</a></span></li>
     <li><b>A shared vocabulary is not a shared body.</b> A joint vocabulary covers new arms for a few percent more tokens while their meaning does not transfer, and even task-frame tokens leave the arm's dynamics behind: the same Franka-trained policy kept only 61–71% of its success on three other arms, least on long tasks. <span class="ev">probes; closed loop on seen tasks · <a href="#dialects">§4</a>, <a href="#policy">§6</a></span></li>
   </ol>
@@ -70,7 +70,7 @@
 <!-- 2 -->
 <section id="frame" class="col">
 <h2><span class="k">2 · Frame</span>A tolerance belongs to a frame</h2>
-<p>We ran the same covering codec twice, once on end-effector poses and once on joint angles, and trained the same policy on each. The end-effector version reached 74% across the four LIBERO suites, our best four-suite score. The joint version, at a tolerance that looks tight in radians, reached 19%. The two runs differ in more than the frame: the tolerance, the tokens per chunk, the vocabulary's fitting pool and the low-level controller differ as well.</p>
+<p>We ran the same covering codec twice, once on end-effector poses and once on joint angles, and trained the same policy on each. The end-effector version reached 74% across the four LIBERO suites, the best score in this comparison. The joint version, at a tolerance that looks tight in radians, reached 19%. The two runs differ in more than the frame: the tolerance, the tokens per chunk, the vocabulary's fitting pool and the low-level controller differ as well.</p>
 <p>A joint tolerance is a promise about angles, while the task cares about the fingertip. The arm turns angular slack into positional error. Across five arms we measured roughly one millimetre at the fingertip per milliradian of joint slack, so a tolerance of 0.05 rad, which sounds tight, lets the hand wander about five centimetres. That is ten times the end-effector code's 5 mm per-axis bound, and the arms differ from each other by only about fifteen percent, so the problem is the frame rather than any particular body.</p>
 </section>
 <figure class="fig wide" id="fig-frame">
@@ -179,7 +179,7 @@
 <!-- 5 -->
 <section id="policy" class="col">
 <h2><span class="k">6 · Policy</span>Policies stumble at contact</h2>
-<p>We traced 200 episodes of our best policy to see how it fails. It rarely gets lost in free space. Most failures happen at the object: the gripper presses without moving it, or it grasps, slips and grasps again. This is the contact regime of section 5. The tokens do not skimp there: the code spends 18 bits per frame in contact against 16 in free space. What they lack is a force channel. Every LIBERO task ends in contact, though, so this breakdown alone does not single out the tokens; we have not yet traced other tokenizers' failures the same way.</p>
+<p>We traced 200 episodes of our end-effector Cover policy to see how it fails. It rarely gets lost in free space. Most failures happen at the object: the gripper presses without moving it, or it grasps, slips and grasps again. This is the contact regime of section 5. The tokens do not skimp there: the code spends 18 bits per frame in contact against 16 in free space. What they lack is a force channel. Every LIBERO task ends in contact, though, so this breakdown alone does not single out the tokens; we have not yet traced other tokenizers' failures the same way.</p>
 <p>The policy's own uncertainty tells the same story from the inside. Pooled over all episodes, it is no more or less certain while the gripper touches something. That null hides two opposite effects. In tasks with a drawer or the microwave, the policy is more certain whenever the gripper touches something, although not specifically when it touches the fixture itself. In plain pick and place, where contact is a grasp that can slip, it is less certain. Successful episodes resemble the first group; failed ones lean towards the second. The largest effect is not contact at all. The first frame of every chunk carries far more uncertainty than the rest, because that is where the policy commits to a new plan. Uncertainty is a property of the policy, not of the code, so this does not by itself say where a tokenizer should spend its bits. It does say that a contact-only account of where policies struggle is too simple.</p>
 <p>Changing the arm gives a view of the same policy from outside. We ran the Franka-trained checkpoint, unchanged, on three other arms, each holding the Franka's gripper at the Franka's starting pose. The tokens describe the motion of the hand, so in principle the arm underneath should not matter. In practice it matters a great deal, and unevenly. The long tasks, which chain several grasps and pushes, are hit hardest on every arm and keep well under half of their Franka success. The shorter suites fare better, but not uniformly: which of them suffers most depends on the arm. Across the forty tasks, one arm's losses only partly line up with another's, so some of the damage follows the task and some follows the arm. These are tasks the policy was trained on, so this is not a test of generalisation to new tasks, and it is no evidence that the tokens transfer across bodies. One reading, which we have not tested, is that a hand-motion token says where the hand should go but not how an arm gets it there under load, and whatever the policy learned about the Franka's response to contact stays with the Franka.</p>
 </section>
@@ -253,8 +253,23 @@
   <figcaption><b>Setup.</b> LIBERO "open the middle drawer of the cabinet" (episode 399, seen in fitting), reset seed 0, nominal operational-space stiffness, open loop. Gap = the distance from the hand to the target the controller is sent. Force = summed gripper contact force with the scene. In contact (force above 5 N): median gap 53.3 mm with EP-cover vs 53.5 mm recorded, 90th-percentile force 89 vs 95 N, impulse 158 vs 154 N·s. Unquantised targets reproduce the recorded replay exactly.</figcaption>
 </figure>
 <section class="col">
-<p>What this does not settle is whether a policy predicts these tokens better than it predicts commands. That test uses the same vision-language model, recipe and evaluation split as our best end-effector policy, and it is registered in advance with a ten-point bar for adoption.</p>
+<p>Replay does not say whether a policy predicts these tokens better than it predicts commands. To find out, we trained the same vision-language model with the same recipe on EP-cover and evaluated it on the same split as the end-effector Cover policy. Only the tokenizer changed. Before the run we set a bar: adopt EP-cover only if it gains ten points across the four suites. It did not clear it. With about half the tokens per chunk, it matched or beat the command code on the three shorter suites, clearly so on the spatial tasks, and it lost ground on the long ones. Across the forty tasks the gain cannot be told apart from task-to-task variation, and this is one seed.</p>
+<p>We read this as a result about cost rather than skill. Coding the controller's targets halves what the policy has to say without making it act worse on average. It does not by itself make the policy act better. It also does not help the long tasks, the suite that suffered most when the arm changed in section 6. The contract clause EP-cover leaves implicit is the push: it stays a pose offset, not a force.</p>
 </section>
+<figure class="fig" id="fig-ep-policy">
+  <div class="ft">EP-cover in the policy: about the same success at half the tokens</div>
+  <div class="fs">Closed-loop success by suite, with 95% intervals. Only the tokenizer differs between the two columns.</div>
+  <table class="t">
+    <tr><th>Suite</th><th>Command cover</th><th>EP-cover</th><th>Tasks better / worse with EP-cover</th></tr>
+    <tr><td>Spatial</td><td>71.6%<span class="ci">65.7–76.8</span></td><td><b>87.2%</b><span class="ci">82.5–90.8</span></td><td>8 / 1 of 10</td></tr>
+    <tr><td>Object</td><td>93.6%<span class="ci">89.9–96.0</span></td><td>94.0%<span class="ci">90.3–96.3</span></td><td>4 / 3 of 10</td></tr>
+    <tr><td>Goal</td><td>65.6%<span class="ci">59.5–71.2</span></td><td>72.4%<span class="ci">66.6–77.6</span></td><td>7 / 3 of 10</td></tr>
+    <tr><td>Long</td><td><b>64.8%</b><span class="ci">58.7–70.5</span></td><td>58.4%<span class="ci">52.2–64.3</span></td><td>2 / 5 of 10</td></tr>
+    <tr><td>All four</td><td>73.9%<span class="ci">71.1–76.5</span></td><td>78.0%<span class="ci">75.3–80.5</span></td><td>21 / 12 of 40</td></tr>
+    <tr><td>Tokens per 32-step window</td><td>44.1</td><td>21.1</td><td></td></tr>
+  </table>
+  <figcaption><b>Setup.</b> Qwen3-VL-2B emitting action tokens autoregressively, 30k steps, seed 42, development half (episodes 0–24 of each task, 250 per suite); the tasks were seen in training. Command cover: the end-effector Cover policy of section 2, coding LIBERO's delta commands. EP-cover: coding the controller's targets as above. Both at 5 mm and 0.02 rad, with Set-BPE vocabularies of 4,096 symbols fitted on LIBERO training episodes. Intervals are Wilson. The bar, set before the run, was a four-suite mean of at least 83.9%. Paired over the 40 tasks, the mean gain is 4.1 points, with a 95% interval of −2.4 to +10.7. No EP-cover chunk failed to decode.</figcaption>
+</figure>
 
 <!-- 7 -->
 <section id="future" class="col">
@@ -297,7 +312,7 @@
     <li><b>Count meanings, not tokens.</b> Our first cross-embodiment win was a joint vocabulary that covered new arms for a few percent more tokens. Probes and replays showed that the meaning had not transferred.</li>
     <li><b>A pose log is not an action log.</b> Replays on other arms looked right in free space and mostly failed at the drawers, because impedance control turns the commanded-minus-reached gap into force.</li>
     <li><b>Check the decoder before blaming the tolerance.</b> We read the 40 mm code's total failure as the price of coarse tokens. It was the decoder discarding motion beyond the action limit; with the same tokens, carrying the remainder brought most replays back.</li>
-    <li><b>The next gains are at contact, but not from precision.</b> Our best policy fails where the hand meets the object. Spending a finer tolerance on contact windows did nothing in replay (within two points of a random control); what contact lacks is a force channel.</li>
+    <li><b>The next gains are at contact, but not from precision.</b> Our end-effector policy fails where the hand meets the object. Spending a finer tolerance on contact windows did nothing in replay (within two points of a random control); what contact lacks is a force channel.</li>
   </ul>
 </div>
 
@@ -342,13 +357,13 @@
 </main>
 </div>
 <footer>What Should an Action Token Mean? · December 2026 · <a href="v1/">earlier version</a></footer>
-<script src="data/data.js?v=20261203f"></script>
-<script src="js/core.js?v=20261203f"></script>
-<script src="js/figs_core.js?v=20261203f"></script>
-<script src="js/figs_force.js?v=20261203f"></script>
-<script src="js/figs_v2.js?v=20261203f"></script>
-<script src="js/figs_p1.js?v=20261203f"></script>
-<script src="js/figs_ep.js?v=20261203f"></script>
-<script src="js/figs_x.js?v=20261203f"></script>
+<script src="data/data.js?v=20261204a"></script>
+<script src="js/core.js?v=20261204a"></script>
+<script src="js/figs_core.js?v=20261204a"></script>
+<script src="js/figs_force.js?v=20261204a"></script>
+<script src="js/figs_v2.js?v=20261204a"></script>
+<script src="js/figs_p1.js?v=20261204a"></script>
+<script src="js/figs_ep.js?v=20261204a"></script>
+<script src="js/figs_x.js?v=20261204a"></script>
 </body>
 </html>
