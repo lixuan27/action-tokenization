@@ -84,14 +84,14 @@ fig('fig-fidelity', (root, stage, ctrl) => {
 
 // ---------- Policy leaderboard by frame ----------
 fig('fig-frame', (root, stage, ctrl) => {
-  const S = canvasIn(stage, 2.0, 300), ctx = S.ctx; let suite = 'mean3', T = 0;
+  const S = canvasIn(stage, 1.85, 330), ctx = S.ctx; let suite = 'mean3', T = 0;
   const lab = {mean3: 'mean of spatial · goal · long', libero_spatial: 'spatial', libero_goal: 'goal', libero_10: 'long (LIBERO-10)', libero_object: 'object'};
   seg(ctrl, Object.entries(lab).map(([k, v]) => [k, k === 'mean3' ? 'Mean' : v.split(' ')[0]]), suite, k => { suite = k; tween(700, t => { T = t; draw(); }); });
   const val = (p, s) => s === 'mean3' ? ['libero_spatial', 'libero_goal', 'libero_10'].reduce((a, k) => a + p.suites[k], 0) / 3 : p.suites[s];
-  const rows = D.policies.map(p => ({...p, label: p.name + (p.name === 'Cover' ? (p.frame === 'task' ? ' · end-effector' : ' · joint') : '')}));
+  const rows = D.policies.map(p => ({...p, label: p.label || (p.name + (p.name === 'Cover' ? (p.frame === 'task' ? ' · end-effector' : ' · joint') : ''))}));
   rows.forEach(r => r._v = val(r, suite));
   function draw(){
-    const W = S.w, H = S.h, m = {l: 170, r: 70, t: 10, b: 34}; ctx.clearRect(0, 0, W, H);
+    const W = S.w, H = S.h, m = {l: 200, r: 70, t: 10, b: 34}; ctx.clearRect(0, 0, W, H);
     const order = [...rows].sort((a, b) => (a.frame === b.frame ? 0 : a.frame === 'task' ? -1 : 1));
     const bh = (H - m.t - m.b) / order.length, sx = lin(0, 1, m.l, W - m.r);
     [0, .25, .5, .75, 1].forEach(v => { ctx.strokeStyle = C.line; ctx.beginPath(); ctx.moveTo(sx(v), m.t); ctx.lineTo(sx(v), H - m.b); ctx.stroke(); txt(ctx, Math.round(v * 100) + '%', sx(v), H - m.b + 18, {align:'center', size:11, color:C.faint}); });
