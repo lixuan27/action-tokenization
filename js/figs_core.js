@@ -84,25 +84,26 @@ fig('fig-fidelity', (root, stage, ctrl) => {
 
 // ---------- Policy leaderboard by frame ----------
 fig('fig-frame', (root, stage, ctrl) => {
-  const S = canvasIn(stage, 1.85, 330), ctx = S.ctx; let suite = 'mean3', T = 0;
+  const S = canvasIn(stage, 1.75, 360), ctx = S.ctx; let suite = 'mean3', T = 0;
   const lab = {mean3: 'mean of spatial · goal · long', libero_spatial: 'spatial', libero_goal: 'goal', libero_10: 'long (LIBERO-10)', libero_object: 'object'};
   seg(ctrl, Object.entries(lab).map(([k, v]) => [k, k === 'mean3' ? 'Mean' : v.split(' ')[0]]), suite, k => { suite = k; tween(700, t => { T = t; draw(); }); });
   const val = (p, s) => s === 'mean3' ? ['libero_spatial', 'libero_goal', 'libero_10'].reduce((a, k) => a + p.suites[k], 0) / 3 : p.suites[s];
   const rows = D.policies.map(p => ({...p, label: p.label || (p.name + (p.name === 'Cover' ? (p.frame === 'task' ? ' · end-effector' : ' · joint') : ''))}));
   rows.forEach(r => r._v = val(r, suite));
   function draw(){
-    const W = S.w, H = S.h, m = {l: 200, r: 70, t: 10, b: 34}; ctx.clearRect(0, 0, W, H);
+    const W = S.w, H = S.h, narrow = W < 520, m = narrow ? {l: 8, r: 72, t: 6, b: 34} : {l: 238, r: 70, t: 10, b: 34}; ctx.clearRect(0, 0, W, H);
     const order = [...rows].sort((a, b) => (a.frame === b.frame ? 0 : a.frame === 'task' ? -1 : 1));
     const bh = (H - m.t - m.b) / order.length, sx = lin(0, 1, m.l, W - m.r);
     [0, .25, .5, .75, 1].forEach(v => { ctx.strokeStyle = C.line; ctx.beginPath(); ctx.moveTo(sx(v), m.t); ctx.lineTo(sx(v), H - m.b); ctx.stroke(); txt(ctx, Math.round(v * 100) + '%', sx(v), H - m.b + 18, {align:'center', size:11, color:C.faint}); });
-    order.forEach((r, i) => { const target = val(r, suite); r._v = lerp(r._v, target === undefined ? 0 : target, ease(T)); const y = m.t + i * bh + bh * 0.22, h = bh * 0.56;
+    order.forEach((r, i) => { const target = val(r, suite); r._v = lerp(r._v, target === undefined ? 0 : target, ease(T));
+      const y = narrow ? m.t + i * bh + 17 : m.t + i * bh + bh * 0.22, h = narrow ? Math.max(8, bh - 23) : bh * 0.56;   // narrow: label above the bar
       const col = r.frame === 'task' ? C.task : C.joint;
-      txt(ctx, r.label, m.l - 12, y + h / 2 + 4, {align:'right', size:13, color:C.ink, w:500});
+      if (narrow) txt(ctx, r.label, m.l, y - 4, {size:11.5, color:C.ink, w:500}); else txt(ctx, r.label, m.l - 12, y + h / 2 + 4, {align:'right', size:13, color:C.ink, w:500});
       if (target === undefined) { txt(ctx, 'not evaluated', sx(0) + 8, y + h / 2 + 4, {size:12, color:C.faint}); return; }
       rr(ctx, sx(0), y, Math.max(2, sx(r._v) - sx(0)), h, 5); ctx.fillStyle = hexA(col, 0.85); ctx.fill();
       txt(ctx, (100 * r._v).toFixed(1) + '%', sx(r._v) + 8, y + h / 2 + 4, {size:12, color:C.ink2, w:600});
-      txt(ctx, `${r.tok} tok`, W - 6, y + h / 2 + 4, {align:'right', size:11, color:C.faint}); });
-    txt(ctx, 'tokens/chunk', W - 6, H - 10, {align:'right', size:11, color:C.faint});
+      txt(ctx, narrow ? `${r.tok}` : `${r.tok} tok`, W - 6, y + h / 2 + 4, {align:'right', size: narrow ? 10 : 11, color:C.faint}); });
+    txt(ctx, 'tokens/chunk', W - 6, narrow ? H - 1 : H - 10, {align:'right', size: narrow ? 10 : 11, color:C.faint});
   }
   S.onResize = draw; rows.forEach(r => r._v = 0); draw(); onView(stage, () => tween(1200, t => { T = t; draw(); }));
 });

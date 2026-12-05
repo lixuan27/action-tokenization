@@ -7,7 +7,7 @@
 <meta name="description" content="Compressing robot actions into tokens is easy now. What the tokens refer to — which frame, how much force, in what order — decides whether a policy works, and whether it works on another robot.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261204b">
+<link rel="stylesheet" href="style.css?v=20261205b">
 </head>
 <body>
 <header class="top"><div class="in">
@@ -45,7 +45,7 @@
   <h4>Five messages for the field</h4>
   <ol>
     <li><b>Stop ranking tokenizers by reconstruction.</b> A covering code with no weights already bounds every error by construction, and with the policy held fixed, the most faithful code made the worst policy. Three independent studies this autumn found the same. <span class="ev">policy, one seed · <a href="#compression">§1</a></span></li>
-    <li><b>A tolerance means nothing without its frame.</b> A milliradian of joint slack moves the fingertip by about a millimetre, so a joint code that sounds tight lets the hand wander by centimetres, and five arms spell the same reach in joint space with almost no tokens in common. In one policy, tightening a joint code from 0.05 to 0.005 rad, about 6 mm at the fingertip, lifted success from 19% to 53%: tolerance is most of the gap to the end-effector code's 74%. The rest stays with the joint frame and its controller even at matched tolerance and token count. <span class="ev">measured; policy, one seed · <a href="#frame">§2</a>, <a href="#dialects">§4</a></span></li>
+    <li><b>A tolerance means nothing without its frame.</b> A milliradian of joint slack moves the fingertip by about a millimetre, so a joint code that sounds tight lets the hand wander by centimetres, and five arms spell the same reach in joint space with almost no tokens in common. In one policy, tightening a joint code from 0.05 to 0.005 rad, about 6 mm at the fingertip, lifted success from 19% to 53%: tolerance is most of the gap to the end-effector code's 74%. The rest is not the controller: sent through the end-effector code's own compliant controller, the same joint policy scored 51%. What remains is the price of predicting in joint space. <span class="ev">measured; policy, one seed, controller swapped one way · <a href="#frame">§2</a>, <a href="#dialects">§4</a></span></li>
     <li><b>Tokenize what the controller acts on, not what was typed into it.</b> LIBERO's commands ask for about four times the motion the hand delivers, so a code over commands pays for a path no hand takes. Coding the controller's targets instead halves the bits at the same replay success. In a policy it halved the tokens per chunk and scored 78% against 74% across the four suites. That gain falls short of the ten-point bar we set in advance and is not separable from task-to-task noise, and the long tasks got worse: the contract buys cheaper tokens, not yet a better policy. <span class="ev">open-loop replay; policy, one seed · <a href="#units">§3</a>, <a href="#design">§8</a></span></li>
     <li><b>Pose-only tokens drop force.</b> Under impedance control the push lives in the gap between target and hand; replaying where the hand went leaves drawers shut. None of the tokenizers we read carries a force or contact channel. <span class="ev">replay on four arms · <a href="#force">§5</a></span></li>
     <li><b>A shared vocabulary is not a shared body.</b> A joint vocabulary covers new arms for a few percent more tokens while their meaning does not transfer, and even task-frame tokens leave the arm's dynamics behind: the same Franka-trained policy kept only 61–71% of its success on three other arms, least on long tasks. <span class="ev">probes; closed loop on seen tasks · <a href="#dialects">§4</a>, <a href="#policy">§6</a></span></li>
@@ -70,14 +70,15 @@
 <!-- 2 -->
 <section id="frame" class="col">
 <h2><span class="k">2 · Frame</span>A tolerance belongs to a frame</h2>
-<p>We ran the same covering codec twice, once on end-effector poses and once on joint angles, and trained the same policy on each. The end-effector version reached 74% across the four LIBERO suites, the best score in this comparison. The joint version, at 0.05 rad, a tolerance that looks tight in radians, reached 19%. Those two runs differ in more than the frame: the tolerance and the tokens per chunk differ too, so we ran a third. Tightening the joint code tenfold, to 0.005 rad, lifted it to 53%. That run spends about as many tokens per chunk as the end-effector code and holds the fingertip to a similar bound, yet it still trails by about twenty points and loses on 34 of the 40 tasks. Tolerance is most of the gap. The remainder belongs to the joint frame together with its low-level controller, which this comparison does not pull apart.</p>
+<p>We ran the same covering codec twice, once on end-effector poses and once on joint angles, and trained the same policy on each. The end-effector version reached 74% across the four LIBERO suites, the best score in this comparison. The joint version, at 0.05 rad, a tolerance that looks tight in radians, reached 19%. Those two runs differ in more than the frame: the tolerance and the tokens per chunk differ too, so we ran a third. Tightening the joint code tenfold, to 0.005 rad, lifted it to 53%. That run spends about as many tokens per chunk as the end-effector code and holds the fingertip to a similar bound, yet it still trails by about twenty points and loses on 34 of the 40 tasks. Tolerance is most of the gap.</p>
+<p>The remainder could belong to the joint frame or to the stiff joint controller that carries it out, so we swapped the controller and kept everything else. The 0.005 rad policy ran unchanged, but forward kinematics turned each joint target into a command for the compliant end-effector controller (OSC) that the end-effector code uses. It scored 51%, against 53% under its own controller. Across the 40 tasks the swap moved success by −1.7 points (95% interval −5.8 to +2.4), inside the ±10-point band we registered in advance, and the conversion alone already costs about four points on replayed demonstrations. The controller does not account for the missing twenty points. On this evidence they belong to the joint frame itself: the policy finds joint actions harder to predict. The opposite swap could not be run fairly. Sending the end-effector policy's targets to the stiff joint controller loses seven points before any policy is involved, on replayed demonstrations, because those targets are equilibrium points of a compliant spring and a stiff controller drives the hand all the way to them. So the controller is part of what a task-frame token means, even though it is not what holds joint tokens back.</p>
 <p>A joint tolerance is a promise about angles, while the task cares about the fingertip. The arm turns angular slack into positional error. Across five arms we measured roughly one millimetre at the fingertip per milliradian of joint slack, so a tolerance of 0.05 rad, which sounds tight, lets the hand wander about five centimetres. That is ten times the end-effector code's 5 mm per-axis bound, and the arms differ from each other by only about fifteen percent, so the problem is the frame rather than any particular body.</p>
 </section>
 <figure class="fig wide" id="fig-frame">
   <div class="ft">Same codec, same VLA, two frames</div>
   <div class="fs">Closed-loop success on LIBERO by tokenizer. <span class="task">Blue</span>: tokens describe the end effector. <span class="joint">Orange</span>: tokens describe joints.</div>
   <div class="ctrl"></div><div class="stage"></div>
-  <figcaption><b>Setup.</b> Qwen3-VL-2B, 30k steps, development half (episodes 0–24 per task), seed 42. Cover rows: 250 episodes per suite; other rows: 100. The two joint Cover rows differ only in tolerance: 0.05 rad, or 0.005 rad (about 6 mm at the fingertip, close to the end-effector code's 5 mm and token count). OAT is a learned coarse-to-fine joint tokenizer, and it shows that joint space can work when precision is spent well. FAST was not run on libero_object; on the three suites both ran, FAST and Cover are within three points (70% vs 67%).</figcaption>
+  <figcaption><b>Setup.</b> Qwen3-VL-2B, 30k steps, development half (episodes 0–24 per task), seed 42. Cover rows: 250 episodes per suite; other rows: 100. The two joint Cover rows differ only in tolerance: 0.05 rad, or 0.005 rad (about 6 mm at the fingertip, close to the end-effector code's 5 mm and token count). The "via OSC" row is the 0.005 rad checkpoint again, with its joint targets turned by forward kinematics into commands for the end-effector controller; nothing else changed. OAT is a learned coarse-to-fine joint tokenizer, and it shows that joint space can work when precision is spent well. FAST was not run on libero_object; on the three suites both ran, FAST and Cover are within three points (70% vs 67%).</figcaption>
 </figure>
 <figure class="fig wide" id="fig-lens">
   <div class="ft">The tolerance lens: joint slack, seen at the fingertip</div>
@@ -85,7 +86,7 @@
   <div class="ctrl"></div><div class="stage"></div>
   <figcaption><b>Setup.</b> Forward kinematics in MuJoCo. Each joint is perturbed uniformly within ±tolerance, 400 samples at each of 60 workspace poses per arm taken from LIBERO-10 hand positions. Franka uses the robosuite model; the other arms are MuJoCo Menagerie models without meshes, so only their kinematics is exact. The cloud is drawn at one representative pose.</figcaption>
 </figure>
-<p class="col">Open-loop replay, which decodes a recorded demonstration's tokens and executes them without a policy, separates the codec from the learner. On the Franka that recorded the demonstrations, the two covering codes buy success at almost the same price in bits, and both match the uncompressed commands at about 17 bits per frame, where uniform bins need 49. At 0.05 rad the joint code still replays more than half of the demonstrations, yet its policy reached only 19%, while OAT's learned joint code reached 58%. Replay success, in other words, does not predict policy success. The matched run, at 0.005 rad, about 6 mm at the fingertip and 15.6 bits per frame on the training data, reached 53%, close to OAT and well short of the end-effector code. Precision closes most of the distance. What remains is either harder to learn in joint space or lost in the joint controller, and we have not separated the two.</p>
+<p class="col">Open-loop replay, which decodes a recorded demonstration's tokens and executes them without a policy, separates the codec from the learner. On the Franka that recorded the demonstrations, the two covering codes buy success at almost the same price in bits, and both match the uncompressed commands at about 17 bits per frame, where uniform bins need 49. At 0.05 rad the joint code still replays more than half of the demonstrations, yet its policy reached only 19%, while OAT's learned joint code reached 58%. Replay success, in other words, does not predict policy success. The matched run, at 0.005 rad, about 6 mm at the fingertip and 15.6 bits per frame on the training data, reached 53%, close to OAT and well short of the end-effector code. Precision closes most of the distance. Swapping the controller, as above, leaves it where it was, so what remains is the cost of learning in joint space.</p>
 <figure class="fig wide" id="fig-bits">
   <div class="ft">On one arm, the frame barely changes the price of replay</div>
   <div class="fs">Open-loop replay success against the bits each code spends. Whiskers are 95% intervals.</div>
@@ -356,14 +357,14 @@
 </section>
 </main>
 </div>
-<footer>What Should an Action Token Mean? · December 2026 · <a href="v1/">earlier version</a></footer>
-<script src="data/data.js?v=20261204b"></script>
-<script src="js/core.js?v=20261204b"></script>
-<script src="js/figs_core.js?v=20261204b"></script>
-<script src="js/figs_force.js?v=20261204b"></script>
-<script src="js/figs_v2.js?v=20261204b"></script>
-<script src="js/figs_p1.js?v=20261204b"></script>
-<script src="js/figs_ep.js?v=20261204b"></script>
-<script src="js/figs_x.js?v=20261204b"></script>
+<footer>What Should an Action Token Mean? · December 2026</footer>
+<script src="data/data.js?v=20261205b"></script>
+<script src="js/core.js?v=20261205b"></script>
+<script src="js/figs_core.js?v=20261205b"></script>
+<script src="js/figs_force.js?v=20261205b"></script>
+<script src="js/figs_v2.js?v=20261205b"></script>
+<script src="js/figs_p1.js?v=20261205b"></script>
+<script src="js/figs_ep.js?v=20261205b"></script>
+<script src="js/figs_x.js?v=20261205b"></script>
 </body>
 </html>
